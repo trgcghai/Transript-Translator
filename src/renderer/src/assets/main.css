@@ -337,6 +337,11 @@ h1 {
   font-weight: 600;
 }
 
+.workflow-hint {
+  color: #b7c3ce !important;
+  line-height: 1.5;
+}
+
 .privacy-consent {
   display: flex;
   align-items: flex-start;

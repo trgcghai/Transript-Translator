@@ -3,9 +3,11 @@ import type { SubtitleStream } from '../../../shared/video-types'
 import {
   assertMainFrame,
   assertOutputSession,
+  authorizeVideoSource,
   canStartWithOutput,
   findAudioStream,
   findSupportedSubtitle,
+  getVideoSourceMode,
   validateOutputRequest
 } from '../authorize'
 
@@ -66,5 +68,64 @@ describe('findAudioStream', () => {
 
   it('rejects an unknown audio stream', () => {
     expect(() => findAudioStream(streams, 1)).toThrow('Invalid audio stream selection.')
+  })
+})
+
+describe('authorizeVideoSource', () => {
+  const audioOnlyVideo = {
+    hasVideo: true,
+    durationSeconds: 10,
+    subtitles: [{ index: 4, codec: 'hdmv_pgs_subtitle', kind: 'bitmap' as const }],
+    audio: [{ index: 6, codec: 'aac', isDefault: true }]
+  }
+
+  it('routes to audio only when no supported text subtitle exists', () => {
+    expect(getVideoSourceMode(audioOnlyVideo)).toBe('audio')
+    expect(
+      getVideoSourceMode({
+        ...audioOnlyVideo,
+        subtitles: [{ index: 1, codec: 'ass', kind: 'text' }]
+      })
+    ).toBe('subtitle')
+  })
+
+  it('validates the audio stream against this video session', () => {
+    expect(() =>
+      authorizeVideoSource(
+        audioOnlyVideo,
+        { kind: 'audio', streamIndex: 12, sourceLanguage: 'en' },
+        true
+      )
+    ).toThrow('Invalid audio stream selection.')
+  })
+
+  it('requires a supported ISO-639-1 source language', () => {
+    expect(() =>
+      authorizeVideoSource(
+        audioOnlyVideo,
+        { kind: 'audio', streamIndex: 6, sourceLanguage: 'english' },
+        true
+      )
+    ).toThrow('Select a supported source language')
+  })
+
+  it('requires explicit audio upload consent', () => {
+    expect(() =>
+      authorizeVideoSource(
+        audioOnlyVideo,
+        { kind: 'audio', streamIndex: 6, sourceLanguage: 'en' },
+        false
+      )
+    ).toThrow('Audio upload consent is required.')
+  })
+
+  it('rejects audio mode when a supported text subtitle exists', () => {
+    const video = {
+      ...audioOnlyVideo,
+      subtitles: [{ index: 1, codec: 'ass', kind: 'text' as const }]
+    }
+    expect(() =>
+      authorizeVideoSource(video, { kind: 'audio', streamIndex: 6, sourceLanguage: 'en' }, true)
+    ).toThrow('Use the supported subtitle track')
   })
 })

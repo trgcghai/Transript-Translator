@@ -4,15 +4,16 @@ import { randomUUID } from 'crypto'
 import { access } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { loadServiceConfig } from './services/config'
+import type { ServiceConfig } from './services/config'
 import { ConnectionManager } from './services/connections'
 import { checkMediaTools } from './media/tools'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import {
   assertMainFrame,
+  authorizeVideoSource,
   assertOutputSession,
   canStartWithOutput,
-  findSupportedSubtitle,
   validateOutputRequest
 } from './ipc/authorize'
 import type { VideoInspection, VideoSessionSummary } from '../shared/video-types'
@@ -33,6 +34,7 @@ interface StoredOutput {
 }
 
 let connectionManager: ConnectionManager | undefined
+let serviceConfig: ServiceConfig | undefined
 let videoJobManager: VideoJobManager | undefined
 let mainWindow: BrowserWindow | undefined
 let isQuitting = false
@@ -54,7 +56,7 @@ ipcMain.handle('video:select', async (event): Promise<VideoSessionSummary | null
   const tools = await checkMediaTools()
   if (!tools.ffmpeg || !tools.ffprobe) throw new Error(tools.message)
   const selection = await dialog.showOpenDialog(mainWindow!, {
-    title: 'Select a video with text subtitles',
+    title: 'Select a video to translate',
     properties: ['openFile'],
     filters: [
       {
@@ -136,7 +138,8 @@ ipcMain.handle(
     event,
     input: {
       sessionId?: unknown
-      streamIndex?: unknown
+      source?: unknown
+      audioConsent?: unknown
       targetLanguage?: unknown
       outputId?: unknown
     }
@@ -144,7 +147,7 @@ ipcMain.handle(
     authorize(event)
     if (
       typeof input?.sessionId !== 'string' ||
-      typeof input.streamIndex !== 'number' ||
+      !input.source ||
       typeof input.targetLanguage !== 'string' ||
       typeof input.outputId !== 'string'
     ) {
@@ -154,14 +157,27 @@ ipcMain.handle(
     const output = outputSelections.get(input?.outputId)
     if (!video || !output) throw new Error('Video or output selection expired. Select them again.')
     assertOutputSession(input.sessionId, output.sessionId)
-    const stream = findSupportedSubtitle(video.inspection.subtitles, input.streamIndex)
+    if (input.targetLanguage !== output.targetLanguage) {
+      throw new Error('Output selection does not match target language.')
+    }
+    const source = authorizeVideoSource(video.inspection, input.source, input.audioConsent)
+    if (
+      source.kind === 'audio' &&
+      (!serviceConfig?.ninerouterBaseUrl ||
+        !serviceConfig.ninerouterApiKey ||
+        !serviceConfig.ninerouterSttModel)
+    ) {
+      throw new Error(
+        'Configure NINEROUTER_BASE_URL, NINEROUTER_API_KEY, and NINEROUTER_STT_MODEL in .env to transcribe audio.'
+      )
+    }
     if (!videoJobManager) throw new Error('Video processing is unavailable.')
     outputSelections.delete(input.outputId)
     let jobId: string
     try {
       const started = await videoJobManager.start({
         videoPath: video.path,
-        source: { kind: 'subtitle', streamIndex: stream.index },
+        source,
         sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
         targetLanguage: output.targetLanguage,
         outputPath: output.path,
@@ -221,6 +237,7 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   const configResult = loadServiceConfig(app.isPackaged, app.getPath('exe'), process.cwd())
+  serviceConfig = configResult.config
   connectionManager = new ConnectionManager(configResult)
   videoJobManager = new VideoJobManager((jobEvent) => {
     mainWindow?.webContents.send('video:job-event', jobEvent)
