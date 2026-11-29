@@ -16,8 +16,10 @@ import { basename, dirname, extname, join, resolve } from 'path'
 import { randomUUID } from 'crypto'
 import { promisify } from 'util'
 import type { VideoJobEvent } from '../../shared/video-types'
+import { extractAudio } from '../media/audio'
 import { extractSubtitle } from '../media/subtitles'
 import { parseSrt, serializeSrt } from '../media/subtitles'
+import { transcribeAudio } from '../services/transcription'
 import type { SubtitleCue } from '../media/subtitles'
 import { translateCues } from '../services/translation'
 
@@ -34,11 +36,26 @@ type Translate = (
   targetLanguage: string,
   signal: AbortSignal
 ) => Promise<SubtitleCue[]>
+type ExtractAudio = (
+  videoPath: string,
+  streamIndex: number,
+  outputPath: string,
+  signal: AbortSignal
+) => Promise<void>
+type TranscribeAudio = (
+  audioPath: string,
+  sourceLanguage: string,
+  signal: AbortSignal
+) => Promise<string>
 type RunProcess = (command: string, args: string[], signal: AbortSignal) => Promise<void>
+
+export type VideoJobSource =
+  | { kind: 'subtitle'; streamIndex: number }
+  | { kind: 'audio'; streamIndex: number; sourceLanguage: string }
 
 export interface VideoJobInput {
   videoPath: string
-  streamIndex: number
+  source: VideoJobSource
   sourceSubtitleCodecs: string[]
   targetLanguage: string
   outputPath: string
@@ -53,6 +70,8 @@ interface JobEntry {
 interface VideoJobDependencies {
   tempRoot?: string
   extract?: Extract
+  extractAudio?: ExtractAudio
+  transcribeAudio?: TranscribeAudio
   translate?: Translate
   runProcess?: RunProcess
 }
@@ -83,34 +102,19 @@ export function buildDefaultOutputName(videoName: string, targetLanguage: string
 
 export function buildMuxArgs(
   videoPath: string,
-  translatedSrtPath: string,
+  tracks: GeneratedSubtitleTrack[],
   outputPath: string,
-  sourceSubtitleCodecs: string[],
-  targetLanguage: string
+  sourceSubtitleCodecs: string[]
 ): string[] {
-  const translatedSubtitleIndex = sourceSubtitleCodecs.length
-  const languageTitle = Array.from(targetLanguage, (character) => {
-    const code = character.charCodeAt(0)
-    return code < 32 || code === 127 ? ' ' : character
-  })
-    .join('')
-    .trim()
-  const args = [
-    '-v',
-    'error',
-    '-n',
-    '-i',
-    videoPath,
-    '-i',
-    translatedSrtPath,
+  const args = ['-v', 'error', '-n', '-i', videoPath]
+  for (const track of tracks) args.push('-i', track.path)
+  args.push(
     '-map',
     '0:v?',
     '-map',
     '0:a?',
     '-map',
     '0:s?',
-    '-map',
-    '1:0',
     '-map_metadata',
     '0',
     '-map_chapters',
@@ -121,20 +125,36 @@ export function buildMuxArgs(
     'copy',
     '-c:s',
     'copy'
-  ]
+  )
+  tracks.forEach((_, index) => args.push('-map', `${index + 1}:0`))
   sourceSubtitleCodecs.forEach((codec, index) => {
     if (codec === 'mov_text') args.push(`-c:s:${index}`, 'srt')
   })
-  args.push(
-    `-c:s:${translatedSubtitleIndex}`,
-    'srt',
-    '-metadata:s:s:' + translatedSubtitleIndex,
-    `title=Translated subtitles (${languageTitle})`,
-    '-f',
-    'matroska',
-    outputPath
-  )
+  tracks.forEach((track, index) => {
+    const subtitleIndex = sourceSubtitleCodecs.length + index
+    args.push(`-c:s:${subtitleIndex}`, 'srt', `-metadata:s:s:${subtitleIndex}`)
+    args.push(`title=${sanitizeMetadata(track.title)}`)
+    if (track.language) {
+      args.push(`-metadata:s:s:${subtitleIndex}`, `language=${sanitizeMetadata(track.language)}`)
+    }
+  })
+  args.push('-f', 'matroska', outputPath)
   return args
+}
+
+export interface GeneratedSubtitleTrack {
+  path: string
+  title: string
+  language?: string
+}
+
+function sanitizeMetadata(value: string): string {
+  return Array.from(value, (character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127 ? ' ' : character
+  })
+    .join('')
+    .trim()
 }
 
 async function isSameFile(sourcePath: string, outputPath: string): Promise<boolean> {
@@ -204,6 +224,8 @@ export class VideoJobManager {
   private readonly jobs = new Map<string, JobEntry>()
   private readonly tempRoot: string
   private readonly extract: Extract
+  private readonly extractAudio: ExtractAudio
+  private readonly transcribeAudio: TranscribeAudio
   private readonly translate: Translate
   private readonly runProcess: RunProcess
 
@@ -213,6 +235,8 @@ export class VideoJobManager {
   ) {
     this.tempRoot = dependencies.tempRoot ?? tmpdir()
     this.extract = dependencies.extract ?? extractSubtitle
+    this.extractAudio = dependencies.extractAudio ?? extractAudio
+    this.transcribeAudio = dependencies.transcribeAudio ?? transcribeAudio
     this.translate = dependencies.translate ?? translateCues
     this.runProcess = dependencies.runProcess ?? defaultRunProcess
   }
@@ -222,8 +246,11 @@ export class VideoJobManager {
       throw new Error('Output cannot replace the source video.')
     }
     if (!input.targetLanguage.trim()) throw new Error('Target language is required.')
-    if (!Number.isInteger(input.streamIndex) || input.streamIndex < 0) {
-      throw new Error('Invalid subtitle stream index.')
+    if (!Number.isInteger(input.source.streamIndex) || input.source.streamIndex < 0) {
+      throw new Error(`Invalid ${input.source.kind} stream index.`)
+    }
+    if (input.source.kind === 'audio' && !/^[a-z]{2}$/.test(input.source.sourceLanguage)) {
+      throw new Error('Invalid source language.')
     }
     const jobId = randomUUID()
     const entry: JobEntry = { controller: new AbortController(), promise: Promise.resolve() }
@@ -256,19 +283,44 @@ export class VideoJobManager {
       jobDirectory = await mkdtemp(join(this.tempRoot, 'transcript-translator-'))
       const extractedPath = join(jobDirectory, 'source.srt')
       const translatedPath = join(jobDirectory, 'translated.srt')
+      const audioPath = join(jobDirectory, 'source.mp3')
       stagedOutput = join(
         dirname(resolve(input.outputPath)),
         `.${basename(input.outputPath)}.${randomUUID()}.tmp.mkv`
       )
 
-      this.emit({ jobId, phase: 'extracting', percent: 10 })
-      signal.throwIfAborted()
-      await this.extract(input.videoPath, input.streamIndex, extractedPath, signal)
-      signal.throwIfAborted()
-
-      this.emit({ jobId, phase: 'translating', percent: 35 })
-      const sourceCues = parseSrt(await readFile(extractedPath, 'utf8'))
+      let sourceCues: SubtitleCue[]
+      const generatedTracks: GeneratedSubtitleTrack[] = []
+      if (input.source.kind === 'subtitle') {
+        this.emit({ jobId, phase: 'extracting', percent: 10 })
+        signal.throwIfAborted()
+        await this.extract(input.videoPath, input.source.streamIndex, extractedPath, signal)
+        signal.throwIfAborted()
+        sourceCues = parseSrt(await readFile(extractedPath, 'utf8'))
+      } else {
+        this.emit({ jobId, phase: 'extracting-audio', percent: 10 })
+        signal.throwIfAborted()
+        await this.extractAudio(input.videoPath, input.source.streamIndex, audioPath, signal)
+        signal.throwIfAborted()
+        this.emit({ jobId, phase: 'transcribing', percent: 25 })
+        let transcript: string
+        try {
+          transcript = await this.transcribeAudio(audioPath, input.source.sourceLanguage, signal)
+        } finally {
+          await rm(audioPath, { force: true }).catch(() => undefined)
+        }
+        signal.throwIfAborted()
+        sourceCues = parseSrt(transcript)
+        if (!sourceCues.length) throw new Error('The transcription contains no cues.')
+        await writeFile(extractedPath, serializeSrt(sourceCues), 'utf8')
+        generatedTracks.push({
+          path: extractedPath,
+          title: `Original transcript (${input.source.sourceLanguage})`,
+          language: input.source.sourceLanguage
+        })
+      }
       if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
+      this.emit({ jobId, phase: 'translating', percent: 45 })
       const translatedCues = await this.translate(sourceCues, input.targetLanguage, signal)
       signal.throwIfAborted()
       await writeFile(translatedPath, serializeSrt(translatedCues), 'utf8')
@@ -278,10 +330,15 @@ export class VideoJobManager {
         'ffmpeg',
         buildMuxArgs(
           input.videoPath,
-          translatedPath,
+          [
+            ...generatedTracks,
+            {
+              path: translatedPath,
+              title: `Translated subtitles (${input.targetLanguage})`
+            }
+          ],
           stagedOutput,
-          input.sourceSubtitleCodecs,
-          input.targetLanguage
+          input.sourceSubtitleCodecs
         ),
         signal
       )

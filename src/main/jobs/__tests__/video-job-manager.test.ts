@@ -1,8 +1,9 @@
 import { link, mkdtemp, readFile, readdir, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { VideoJobEvent } from '../../../shared/video-types'
+import type { SubtitleCue } from '../../media/subtitles'
 import { buildDefaultOutputName, buildMuxArgs, VideoJobManager } from '../video-job-manager'
 
 const tempRoots: string[] = []
@@ -18,27 +19,74 @@ afterEach(async () => {
 })
 
 describe('buildMuxArgs', () => {
-  it('copies video and audio, adds translated SRT, and sets its language', () => {
+  it('maps source and translated transcript tracks in order', () => {
     const args = buildMuxArgs(
       'input.mp4',
-      'translated.srt',
+      [
+        { path: 'source.srt', title: 'Original transcript (English)', language: 'en' },
+        { path: 'translated.srt', title: 'Translated subtitles (French)', language: 'fr' }
+      ],
       'output.mkv',
-      ['mov_text', 'ass'],
-      'French'
+      []
     )
 
-    expect(args).toContain('-map')
     expect(args).toContain('0:v?')
     expect(args).toContain('0:a?')
-    expect(args).toContain('0:s?')
     expect(args).toContain('1:0')
+    expect(args).toContain('2:0')
     expect(args).toContain('-c:v')
     expect(args).toContain('-c:a')
     expect(args).toContain('-c:s')
-    expect(args).toContain('-c:s:0')
-    expect(args).toContain('-c:s:2')
-    expect(args).toContain('title=Translated subtitles (French)')
     expect(args.at(-1)).toBe('output.mkv')
+  })
+
+  it('keeps existing subtitle streams before generated tracks', () => {
+    const args = buildMuxArgs(
+      'input.mp4',
+      [
+        { path: 'source.srt', title: 'Original transcript', language: 'en' },
+        { path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }
+      ],
+      'output.mkv',
+      ['ass']
+    )
+
+    expect(args).toContain('0:s?')
+    expect(args).toContain('1:0')
+    expect(args).toContain('2:0')
+    expect(args).toContain('-c:s')
+    expect(args).toContain('copy')
+  })
+
+  it('converts source mov_text subtitle streams for Matroska', () => {
+    const args = buildMuxArgs(
+      'input.mp4',
+      [{ path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }],
+      'output.mkv',
+      ['mov_text']
+    )
+
+    expect(args).toContain('-c:s:0')
+    expect(args).toContain('srt')
+  })
+
+  it('sets generated track titles and languages after retained source tracks', () => {
+    const args = buildMuxArgs(
+      'input.mp4',
+      [
+        { path: 'source.srt', title: 'Original transcript', language: 'en' },
+        { path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }
+      ],
+      'output.mkv',
+      ['ass', 'subrip']
+    )
+
+    expect(args).toContain('-metadata:s:s:2')
+    expect(args).toContain('title=Original transcript')
+    expect(args).toContain('language=en')
+    expect(args).toContain('-metadata:s:s:3')
+    expect(args).toContain('title=Translated subtitles')
+    expect(args).toContain('language=fr')
   })
 
   it('sanitizes the target language in a default output filename', () => {
@@ -55,7 +103,7 @@ describe('VideoJobManager', () => {
     await expect(
       manager.start({
         videoPath: 'C:/media/movie.mkv',
-        streamIndex: 3,
+        source: { kind: 'subtitle', streamIndex: 3 },
         sourceSubtitleCodecs: ['ass'],
         targetLanguage: 'French',
         outputPath: 'c:/MEDIA/MOVIE.MKV'
@@ -79,7 +127,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: 'output.mkv'
@@ -105,7 +153,7 @@ describe('VideoJobManager', () => {
     })
     await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: 'output.mkv'
@@ -140,7 +188,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -179,7 +227,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: output,
@@ -217,7 +265,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: output,
@@ -249,7 +297,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
-      streamIndex: 3,
+      source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -258,6 +306,232 @@ describe('VideoJobManager', () => {
 
     expect(events.at(-1)?.phase).toBe('cancelled')
     expect(await readdir(root)).toEqual([])
+  })
+
+  it('transcribes selected audio then translates the timed cues', async () => {
+    const root = await tempRoot()
+    const events: VideoJobEvent[] = []
+    const calls: string[] = []
+    let audioPath = ''
+    let muxArgs: string[] = []
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const manager = new VideoJobManager(
+      (event) => {
+        events.push(event)
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extractAudio: async (_video, index, path) => {
+          calls.push(`extract:${index}`)
+          audioPath = path
+          await writeFile(path, 'temporary audio')
+        },
+        transcribeAudio: async (path, language) => {
+          calls.push(`transcribe:${language}`)
+          expect(path).toBe(audioPath)
+          expect(await readFile(path, 'utf8')).toBe('temporary audio')
+          return '1\n00:00:00,000 --> 00:00:01,000\nHello\n'
+        },
+        translate: async (cues) => {
+          calls.push('translate')
+          await expect(readFile(audioPath)).rejects.toMatchObject({ code: 'ENOENT' })
+          return cues.map((cue) => ({ ...cue, text: 'Bonjour' }))
+        },
+        runProcess: async (_command, args) => {
+          calls.push('mux')
+          muxArgs = args
+          await writeFile(String(args.at(-1)), 'video with subtitles')
+        }
+      }
+    )
+
+    const { jobId } = await manager.start({
+      videoPath: 'input.mkv',
+      sourceSubtitleCodecs: [],
+      source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(events.at(-1)?.phase).toBe('completed')
+    expect(calls).toEqual(['extract:5', 'transcribe:en', 'translate', 'mux'])
+    expect(muxArgs.some((arg) => arg.endsWith('source.srt'))).toBe(true)
+    expect(muxArgs.some((arg) => arg.endsWith('translated.srt'))).toBe(true)
+    expect(muxArgs).toContain('title=Original transcript (en)')
+    expect(muxArgs).toContain('title=Translated subtitles (French)')
+    expect(jobId).toBe(events.at(-1)?.jobId)
+  })
+
+  it('emits distinct audio extraction and transcription progress phases', async () => {
+    const root = await tempRoot()
+    const events: VideoJobEvent[] = []
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const manager = new VideoJobManager(
+      (event) => {
+        events.push(event)
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
+        transcribeAudio: async () => '1\n00:00:00,000 --> 00:00:01,000\nHello\n',
+        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
+      }
+    )
+
+    const { jobId } = await manager.start({
+      videoPath: 'input.mkv',
+      sourceSubtitleCodecs: [],
+      source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(events.map((event) => event.phase)).toEqual([
+      'extracting-audio',
+      'transcribing',
+      'translating',
+      'muxing',
+      'completed'
+    ])
+    expect(events.every((event) => event.jobId === jobId)).toBe(true)
+  })
+
+  it.each([
+    ['empty', ''],
+    ['malformed', 'not an SRT transcript']
+  ])('rejects a %s transcript before translation', async (_kind, transcript) => {
+    const root = await tempRoot()
+    const events: VideoJobEvent[] = []
+    const translate = vi.fn(async (cues: SubtitleCue[]) => cues)
+    const runProcess = vi.fn(async () => {})
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const manager = new VideoJobManager(
+      (event) => {
+        events.push(event)
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
+        transcribeAudio: async () => transcript,
+        translate,
+        runProcess
+      }
+    )
+
+    await manager.start({
+      videoPath: 'input.mkv',
+      sourceSubtitleCodecs: [],
+      source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(events.at(-1)?.phase).toBe('failed')
+    expect(translate).not.toHaveBeenCalled()
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(await readdir(root)).toEqual([])
+  })
+
+  it('deletes audio after transcription failure and cancellation', async () => {
+    for (const mode of ['failure', 'cancel'] as const) {
+      const root = await tempRoot()
+      const events: VideoJobEvent[] = []
+      let startedTranscribing!: () => void
+      const transcribing = new Promise<void>((resolve) => {
+        startedTranscribing = resolve
+      })
+      let resolveFinished!: () => void
+      const finished = new Promise<void>((resolve) => {
+        resolveFinished = resolve
+      })
+      const manager = new VideoJobManager(
+        (event) => {
+          events.push(event)
+          if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+        },
+        {
+          tempRoot: root,
+          extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
+          transcribeAudio: async (_path, _language, signal) => {
+            startedTranscribing()
+            if (mode === 'failure') throw new Error('upload failed')
+            await new Promise<void>((_resolve, reject) => {
+              if (signal.aborted) reject(new Error('aborted'))
+              else
+                signal.addEventListener('abort', () => reject(new Error('aborted')), {
+                  once: true
+                })
+            })
+            return ''
+          }
+        }
+      )
+      const { jobId } = await manager.start({
+        videoPath: 'input.mkv',
+        sourceSubtitleCodecs: [],
+        source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
+        targetLanguage: 'French',
+        outputPath: join(root, 'output.mkv')
+      })
+      await transcribing
+      if (mode === 'cancel') await manager.cancel(jobId)
+      else await finished
+
+      expect(events.at(-1)?.phase).toBe(mode === 'cancel' ? 'cancelled' : 'failed')
+      expect(await readdir(root)).toEqual([])
+    }
+  })
+
+  it('does not invoke speech transcription for an existing subtitle source', async () => {
+    const root = await tempRoot()
+    const events: VideoJobEvent[] = []
+    const transcribeAudio = vi.fn()
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const manager = new VideoJobManager(
+      (event) => {
+        events.push(event)
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extract: async (_video, _index, path) =>
+          writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
+        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        transcribeAudio,
+        runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
+      }
+    )
+
+    await manager.start({
+      videoPath: 'input.mkv',
+      sourceSubtitleCodecs: ['ass'],
+      source: { kind: 'subtitle', streamIndex: 3 },
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(events.at(-1)?.phase).toBe('completed')
+    expect(transcribeAudio).not.toHaveBeenCalled()
   })
 
   it('rejects an output hard link to the source', async () => {
@@ -271,7 +545,7 @@ describe('VideoJobManager', () => {
     await expect(
       manager.start({
         videoPath: source,
-        streamIndex: 3,
+        source: { kind: 'subtitle', streamIndex: 3 },
         sourceSubtitleCodecs: ['ass'],
         targetLanguage: 'French',
         outputPath: output,

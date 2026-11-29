@@ -161,7 +161,7 @@ ipcMain.handle(
     try {
       const started = await videoJobManager.start({
         videoPath: video.path,
-        streamIndex: stream.index,
+        source: { kind: 'subtitle', streamIndex: stream.index },
         sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
         targetLanguage: output.targetLanguage,
         outputPath: output.path,

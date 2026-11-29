@@ -31,7 +31,14 @@ export interface VideoSessionSummary extends VideoInspection {
 }
 
 export type VideoJobPhase =
-  'extracting' | 'translating' | 'muxing' | 'completed' | 'failed' | 'cancelled'
+  | 'extracting'
+  | 'extracting-audio'
+  | 'transcribing'
+  | 'translating'
+  | 'muxing'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
 
 export interface VideoJobEvent {
   jobId: string
