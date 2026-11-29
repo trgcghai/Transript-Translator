@@ -44,7 +44,7 @@ export function loadServiceConfig(
     ninerouterBaseUrl,
     ninerouterApiKey: process.env.NINEROUTER_API_KEY?.trim() || undefined,
     ninerouterModel: process.env.NINEROUTER_MODEL?.trim() || undefined,
-    ninerouterModelsPath: process.env.NINEROUTER_MODELS_PATH?.trim() || '/models'
+    ninerouterModelsPath: process.env.NINEROUTER_MODELS_PATH?.trim() || '/v1/models'
   }
   const issues: ServiceConfigResult['issues'] = {}
 

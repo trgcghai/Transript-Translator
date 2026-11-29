@@ -22,6 +22,12 @@ Sau đó, người dùng chọn ngôn ngữ đích và thư mục lưu kết qu�
 
 Người dùng cũng có thể thêm tài liệu tham chiếu vào thư viện tri thức của ứng dụng. Các tài liệu này được lưu để dùng lại trong những lần dịch sau.
 
+### Phạm vi Stage 1
+
+Stage 1 xử lý một video có sẵn phụ đề dạng văn bản. Người dùng chọn video, track phụ đề và ngôn ngữ đích; ứng dụng tạo một file MKV mới có track phụ đề đã dịch. Stage này chưa hỗ trợ thư mục hàng loạt, video không có phụ đề, phụ đề dạng ảnh (PGS/VobSub), hoặc RAG. Video và âm thanh được xử lý trên máy người dùng; chỉ văn bản phụ đề được gửi tới 9router.
+
+Trước khi chạy ứng dụng, cài FFmpeg và FFprobe trên máy, đồng thời thêm cả hai vào `PATH`. Kiểm tra bằng `ffmpeg -version` và `ffprobe -version`. Ứng dụng không tải hoặc cài hai công cụ này thay người dùng.
+
 ## Thư viện tri thức hỗ trợ dịch
 
 Ứng dụng lưu knowledge graph trong PostgreSQL và dùng Qdrant để tìm kiếm ngữ nghĩa trên các tài liệu tham chiếu. Các thông tin liên quan được kết hợp rồi cung cấp làm ngữ cảnh cho AI khi dịch, giúp bản dịch nhất quán với cách xưng hô, thuật ngữ và ngữ cảnh mong muốn.
@@ -47,6 +53,8 @@ Với từng video, ứng dụng:
 6. Dùng FFmpeg ghép phụ đề đã dịch vào video đầu ra thành một track riêng, để người xem có thể chọn bật hoặc tắt trong trình phát. Phụ đề không bị đốt trực tiếp lên hình ảnh.
 7. Lưu video đầu ra vào thư mục người dùng đã chọn.
 
+Trong Stage 1, các bước nhận dạng lời nói ở bước 3 và truy xuất RAG ở bước 4 chưa chạy; nếu video không có track phụ đề dạng văn bản phù hợp, ứng dụng báo rõ và dừng xử lý.
+
 ## Xử lý hàng loạt
 
 Ở chế độ thư mục, ứng dụng áp dụng cùng luồng xử lý cho từng video và lưu các kết quả vào nơi nhận đã chọn. Nếu một video gặp lỗi, ứng dụng ghi nhận video đó và lý do lỗi, rồi tiếp tục xử lý các video còn lại. Cuối lượt chạy, người dùng xem được danh sách kết quả thành công và thất bại.
@@ -61,17 +69,17 @@ Các tác vụ nhận dạng lời nói và dịch thuật được thực hiệ
 
 Các biến môi trường:
 
-| Biến                     | Mục đích                                                        |
-| ------------------------ | --------------------------------------------------------------- |
-| `DATABASE_URL`           | Connection string PostgreSQL, dạng `postgresql://...`           |
-| `QDRANT_URL`             | URL HTTP(S) của Qdrant                                          |
-| `QDRANT_API_KEY`         | API key Qdrant nếu instance yêu cầu                             |
-| `NINEROUTER_BASE_URL`    | Base URL của API 9router                                        |
-| `NINEROUTER_API_KEY`     | API key 9router                                                 |
-| `NINEROUTER_MODEL`       | Model dùng cho các tác vụ AI sau này                            |
-| `NINEROUTER_MODELS_PATH` | Tuỳ chọn, đường dẫn endpoint kiểm tra model; mặc định `/models` |
+| Biến                     | Mục đích                                                           |
+| ------------------------ | ------------------------------------------------------------------ |
+| `DATABASE_URL`           | Connection string PostgreSQL, dạng `postgresql://...`              |
+| `QDRANT_URL`             | URL HTTP(S) của Qdrant                                             |
+| `QDRANT_API_KEY`         | API key Qdrant nếu instance yêu cầu                                |
+| `NINEROUTER_BASE_URL`    | Base URL của API 9router, kết thúc bằng `/v1`                      |
+| `NINEROUTER_API_KEY`     | API key 9router                                                    |
+| `NINEROUTER_MODEL`       | Model dùng cho các tác vụ AI sau này                               |
+| `NINEROUTER_MODELS_PATH` | Tuỳ chọn, đường dẫn endpoint kiểm tra model; mặc định `/v1/models` |
 
-Màn hình chính có nút **Check connections** để kiểm tra PostgreSQL bằng `SELECT 1`, Qdrant bằng yêu cầu liệt kê collection chỉ đọc, và 9router bằng GET có xác thực tới endpoint models. Mặc định 9router được giả định tương thích OpenAI và endpoint là `/models`; nếu dịch vụ của bạn dùng đường dẫn khác, đặt `NINEROUTER_MODELS_PATH` (ví dụ `/v1/models`). Các client và thông tin xác thực chỉ tồn tại trong Electron main process; giao diện chỉ nhận trạng thái đã lọc.
+Màn hình chính có nút **Check connections** để kiểm tra PostgreSQL bằng `SELECT 1`, Qdrant bằng yêu cầu liệt kê collection chỉ đọc, và 9router bằng GET có xác thực tới endpoint models. Mặc định endpoint là `/v1/models`; nếu dịch vụ của bạn dùng đường dẫn khác, đặt `NINEROUTER_MODELS_PATH`. Các client và thông tin xác thực chỉ tồn tại trong Electron main process; giao diện chỉ nhận trạng thái đã lọc.
 
 ## Kết quả mong muốn
 

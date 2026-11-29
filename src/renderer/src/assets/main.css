@@ -264,12 +264,120 @@ h1 {
   background: #efbd68;
 }
 
+.video-workflow {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 1px solid #ffffff1a;
+}
+
+.workflow-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.video-workflow h2 {
+  color: #f3f6f9;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.video-workflow p {
+  margin-top: 4px;
+  color: #91a0ad;
+  font-size: 13px;
+}
+
+.video-workflow button {
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  background: #345b7a;
+  color: #f3f6f9;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.video-workflow button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.video-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.video-form > label {
+  display: grid;
+  gap: 7px;
+  color: #dce5ec;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.video-form select,
+.video-form input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  background: #111820;
+  color: #f3f6f9;
+  font: inherit;
+}
+
+.selected-video {
+  color: #8db4d9 !important;
+  font-weight: 600;
+}
+
+.privacy-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #b7c3ce;
+  font-size: 12px;
+}
+
+.privacy-consent input {
+  margin-top: 3px;
+}
+
+.workflow-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.video-workflow .secondary-button {
+  background: #ffffff0d;
+}
+
+.workflow-error {
+  color: #ffaaa2 !important;
+}
+
+.job-status {
+  margin-top: 14px !important;
+  color: #a9dfbf !important;
+}
+
 @media (max-width: 520px) {
   .welcome {
     padding: 36px 28px;
   }
 
   .connections-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .workflow-title {
     align-items: flex-start;
     flex-direction: column;
   }

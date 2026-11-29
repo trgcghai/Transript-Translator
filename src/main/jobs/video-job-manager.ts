@@ -1,0 +1,321 @@
+import { execFile } from 'child_process'
+import {
+  link,
+  lstat,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  unlink,
+  writeFile
+} from 'fs/promises'
+import { tmpdir } from 'os'
+import { basename, dirname, extname, join, resolve } from 'path'
+import { randomUUID } from 'crypto'
+import { promisify } from 'util'
+import type { VideoJobEvent } from '../../shared/video-types'
+import { extractSubtitle } from '../media/subtitles'
+import { parseSrt, serializeSrt } from '../media/subtitles'
+import type { SubtitleCue } from '../media/subtitles'
+import { translateCues } from '../services/translation'
+
+const execFileAsync = promisify(execFile)
+
+type Extract = (
+  videoPath: string,
+  streamIndex: number,
+  outputPath: string,
+  signal: AbortSignal
+) => Promise<void>
+type Translate = (
+  cues: SubtitleCue[],
+  targetLanguage: string,
+  signal: AbortSignal
+) => Promise<SubtitleCue[]>
+type RunProcess = (command: string, args: string[], signal: AbortSignal) => Promise<void>
+
+export interface VideoJobInput {
+  videoPath: string
+  streamIndex: number
+  sourceSubtitleCodecs: string[]
+  targetLanguage: string
+  outputPath: string
+  overwriteAllowed?: boolean
+}
+
+interface JobEntry {
+  controller: AbortController
+  promise: Promise<void>
+}
+
+interface VideoJobDependencies {
+  tempRoot?: string
+  extract?: Extract
+  translate?: Translate
+  runProcess?: RunProcess
+}
+
+async function defaultRunProcess(
+  command: string,
+  args: string[],
+  signal: AbortSignal
+): Promise<void> {
+  await execFileAsync(command, args, {
+    signal,
+    timeout: 0,
+    maxBuffer: 10 * 1024 * 1024,
+    windowsHide: true
+  })
+}
+
+export function buildDefaultOutputName(videoName: string, targetLanguage: string): string {
+  const stem = basename(videoName, extname(videoName))
+  const language = targetLanguage
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `${stem}.${language || 'translated'}.mkv`
+}
+
+export function buildMuxArgs(
+  videoPath: string,
+  translatedSrtPath: string,
+  outputPath: string,
+  sourceSubtitleCodecs: string[],
+  targetLanguage: string
+): string[] {
+  const translatedSubtitleIndex = sourceSubtitleCodecs.length
+  const languageTitle = Array.from(targetLanguage, (character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127 ? ' ' : character
+  })
+    .join('')
+    .trim()
+  const args = [
+    '-v',
+    'error',
+    '-n',
+    '-i',
+    videoPath,
+    '-i',
+    translatedSrtPath,
+    '-map',
+    '0:v?',
+    '-map',
+    '0:a?',
+    '-map',
+    '0:s?',
+    '-map',
+    '1:0',
+    '-map_metadata',
+    '0',
+    '-map_chapters',
+    '0',
+    '-c:v',
+    'copy',
+    '-c:a',
+    'copy',
+    '-c:s',
+    'copy'
+  ]
+  sourceSubtitleCodecs.forEach((codec, index) => {
+    if (codec === 'mov_text') args.push(`-c:s:${index}`, 'srt')
+  })
+  args.push(
+    `-c:s:${translatedSubtitleIndex}`,
+    'srt',
+    '-metadata:s:s:' + translatedSubtitleIndex,
+    `title=Translated subtitles (${languageTitle})`,
+    '-f',
+    'matroska',
+    outputPath
+  )
+  return args
+}
+
+async function isSameFile(sourcePath: string, outputPath: string): Promise<boolean> {
+  const normalizedSource = resolve(sourcePath)
+  const normalizedOutput = resolve(outputPath)
+  if (
+    process.platform === 'win32'
+      ? normalizedSource.toLowerCase() === normalizedOutput.toLowerCase()
+      : normalizedSource === normalizedOutput
+  ) {
+    return true
+  }
+
+  try {
+    const [sourceRealPath, outputRealPath, sourceStat, outputStat] = await Promise.all([
+      realpath(sourcePath),
+      realpath(outputPath),
+      stat(sourcePath),
+      stat(outputPath)
+    ])
+    if (
+      process.platform === 'win32'
+        ? sourceRealPath.toLowerCase() === outputRealPath.toLowerCase()
+        : sourceRealPath === outputRealPath
+    ) {
+      return true
+    }
+    return sourceStat.dev === outputStat.dev && sourceStat.ino === outputStat.ino
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw error
+  }
+}
+
+async function publishOutput(
+  stagedPath: string,
+  outputPath: string,
+  overwriteAllowed: boolean
+): Promise<void> {
+  let outputExists = false
+  try {
+    await lstat(outputPath)
+    outputExists = true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  }
+
+  if (!outputExists) {
+    await link(stagedPath, outputPath)
+    await unlink(stagedPath)
+    return
+  }
+  if (!overwriteAllowed) throw new Error('Output file appeared after selection.')
+
+  const backupPath = `${outputPath}.${randomUUID()}.backup`
+  await rename(outputPath, backupPath)
+  try {
+    await rename(stagedPath, outputPath)
+  } catch (error) {
+    await rename(backupPath, outputPath)
+    throw error
+  }
+  await rm(backupPath, { force: true }).catch(() => undefined)
+}
+
+export class VideoJobManager {
+  private readonly jobs = new Map<string, JobEntry>()
+  private readonly tempRoot: string
+  private readonly extract: Extract
+  private readonly translate: Translate
+  private readonly runProcess: RunProcess
+
+  constructor(
+    private readonly emit: (event: VideoJobEvent) => void,
+    dependencies: VideoJobDependencies = {}
+  ) {
+    this.tempRoot = dependencies.tempRoot ?? tmpdir()
+    this.extract = dependencies.extract ?? extractSubtitle
+    this.translate = dependencies.translate ?? translateCues
+    this.runProcess = dependencies.runProcess ?? defaultRunProcess
+  }
+
+  async start(input: VideoJobInput): Promise<{ jobId: string }> {
+    if (await isSameFile(input.videoPath, input.outputPath)) {
+      throw new Error('Output cannot replace the source video.')
+    }
+    if (!input.targetLanguage.trim()) throw new Error('Target language is required.')
+    if (!Number.isInteger(input.streamIndex) || input.streamIndex < 0) {
+      throw new Error('Invalid subtitle stream index.')
+    }
+    const jobId = randomUUID()
+    const entry: JobEntry = { controller: new AbortController(), promise: Promise.resolve() }
+    this.jobs.set(jobId, entry)
+    entry.promise = this.runJob(jobId, input, entry.controller.signal)
+    return { jobId }
+  }
+
+  async cancel(jobId: string): Promise<void> {
+    const job = this.jobs.get(jobId)
+    if (!job) return
+    job.controller.abort()
+    await job.promise
+  }
+
+  async cancelAll(): Promise<void> {
+    await Promise.all(
+      Array.from(this.jobs.values(), async (job) => {
+        job.controller.abort()
+        await job.promise
+      })
+    )
+  }
+
+  private async runJob(jobId: string, input: VideoJobInput, signal: AbortSignal): Promise<void> {
+    let jobDirectory: string | undefined
+    let stagedOutput: string | undefined
+    let terminalEvent: VideoJobEvent
+    try {
+      jobDirectory = await mkdtemp(join(this.tempRoot, 'transcript-translator-'))
+      const extractedPath = join(jobDirectory, 'source.srt')
+      const translatedPath = join(jobDirectory, 'translated.srt')
+      stagedOutput = join(
+        dirname(resolve(input.outputPath)),
+        `.${basename(input.outputPath)}.${randomUUID()}.tmp.mkv`
+      )
+
+      this.emit({ jobId, phase: 'extracting', percent: 10 })
+      signal.throwIfAborted()
+      await this.extract(input.videoPath, input.streamIndex, extractedPath, signal)
+      signal.throwIfAborted()
+
+      this.emit({ jobId, phase: 'translating', percent: 35 })
+      const sourceCues = parseSrt(await readFile(extractedPath, 'utf8'))
+      if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
+      const translatedCues = await this.translate(sourceCues, input.targetLanguage, signal)
+      signal.throwIfAborted()
+      await writeFile(translatedPath, serializeSrt(translatedCues), 'utf8')
+
+      this.emit({ jobId, phase: 'muxing', percent: 75 })
+      await this.runProcess(
+        'ffmpeg',
+        buildMuxArgs(
+          input.videoPath,
+          translatedPath,
+          stagedOutput,
+          input.sourceSubtitleCodecs,
+          input.targetLanguage
+        ),
+        signal
+      )
+      signal.throwIfAborted()
+      if (await isSameFile(input.videoPath, input.outputPath)) {
+        throw new Error('Output cannot replace the source video.')
+      }
+      await publishOutput(stagedOutput, input.outputPath, input.overwriteAllowed ?? false)
+      terminalEvent = {
+        jobId,
+        phase: 'completed',
+        percent: 100,
+        outputName: basename(input.outputPath)
+      }
+    } catch {
+      const cancelled = signal.aborted
+      terminalEvent = {
+        jobId,
+        phase: cancelled ? 'cancelled' : 'failed',
+        message: cancelled
+          ? 'Processing cancelled.'
+          : 'Video processing failed. Check the subtitle, 9router connection, and output destination.'
+      }
+    } finally {
+      // The staging file is in the output directory so publishing stays on one filesystem.
+      // `jobDirectory` only holds temporary subtitle data.
+      await Promise.all([
+        stagedOutput ? rm(stagedOutput, { force: true }).catch(() => undefined) : undefined,
+        jobDirectory
+          ? rm(jobDirectory, { recursive: true, force: true }).catch(() => undefined)
+          : undefined
+      ])
+      this.jobs.delete(jobId)
+      this.emit(terminalEvent!)
+    }
+  }
+}
