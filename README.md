@@ -55,6 +55,24 @@ Với từng video, ứng dụng:
 
 Các tác vụ nhận dạng lời nói và dịch thuật được thực hiện qua 9router do desktop app gọi trực tiếp. Ứng dụng cần cho phép cấu hình thông tin kết nối 9router và thông báo rõ khi video hoặc nội dung âm thanh/phụ đề được gửi đến dịch vụ đó. Tài liệu tham chiếu được dùng để bổ sung ngữ cảnh cho tác vụ dịch.
 
+## Cấu hình kết nối dịch vụ
+
+Ứng dụng đọc cấu hình từ file `.env`. Khi phát triển, đặt file ở thư mục gốc dự án; với bản đóng gói, đặt `.env` cạnh file thực thi của ứng dụng. Tạo file từ mẫu bằng lệnh `Copy-Item .env.example .env` trong PowerShell hoặc `cp .env.example .env` trên macOS/Linux, rồi điền thông tin hạ tầng của bạn.
+
+Các biến môi trường:
+
+| Biến                     | Mục đích                                                        |
+| ------------------------ | --------------------------------------------------------------- |
+| `DATABASE_URL`           | Connection string PostgreSQL, dạng `postgresql://...`           |
+| `QDRANT_URL`             | URL HTTP(S) của Qdrant                                          |
+| `QDRANT_API_KEY`         | API key Qdrant nếu instance yêu cầu                             |
+| `NINEROUTER_BASE_URL`    | Base URL của API 9router                                        |
+| `NINEROUTER_API_KEY`     | API key 9router                                                 |
+| `NINEROUTER_MODEL`       | Model dùng cho các tác vụ AI sau này                            |
+| `NINEROUTER_MODELS_PATH` | Tuỳ chọn, đường dẫn endpoint kiểm tra model; mặc định `/models` |
+
+Màn hình chính có nút **Check connections** để kiểm tra PostgreSQL bằng `SELECT 1`, Qdrant bằng yêu cầu liệt kê collection chỉ đọc, và 9router bằng GET có xác thực tới endpoint models. Mặc định 9router được giả định tương thích OpenAI và endpoint là `/models`; nếu dịch vụ của bạn dùng đường dẫn khác, đặt `NINEROUTER_MODELS_PATH` (ví dụ `/v1/models`). Các client và thông tin xác thực chỉ tồn tại trong Electron main process; giao diện chỉ nhận trạng thái đã lọc.
+
 ## Kết quả mong muốn
 
 - Video đầu ra giữ nguyên hình ảnh và âm thanh, có thêm track phụ đề dịch có thể lựa chọn.

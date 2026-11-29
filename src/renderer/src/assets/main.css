@@ -178,20 +178,103 @@ h1 {
   font-size: 17px;
 }
 
-.status {
-  display: inline-flex;
+.connections {
   margin-top: 36px;
-  padding: 8px 12px;
-  border: 1px solid #8bc6a34d;
-  border-radius: 999px;
-  background: #2b6b4933;
-  color: #a9dfbf;
+  padding-top: 24px;
+  border-top: 1px solid #ffffff1a;
+}
+
+.connections-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.connections h2 {
+  color: #f3f6f9;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.connections-heading p {
+  margin-top: 4px;
+  color: #91a0ad;
   font-size: 13px;
+}
+
+.connections button {
+  flex: 0 0 auto;
+  padding: 9px 12px;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  background: #ffffff0d;
+  color: #f3f6f9;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.connections button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.connection-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.connection-row {
+  display: grid;
+  grid-template-columns: 8px 110px 1fr;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  color: #b7c3ce;
+  font-size: 13px;
+}
+
+.connection-name {
+  color: #e1e8ee;
   font-weight: 600;
+}
+
+.connection-message {
+  color: #9baab7;
+}
+
+.connection-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #77838d;
+}
+
+.connection-indicator.connected {
+  background: #78d69b;
+}
+
+.connection-indicator.error {
+  background: #ff8c82;
+}
+
+.connection-indicator.not-configured {
+  background: #efbd68;
 }
 
 @media (max-width: 520px) {
   .welcome {
     padding: 36px 28px;
+  }
+
+  .connections-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .connection-row {
+    grid-template-columns: 8px 90px 1fr;
   }
 }

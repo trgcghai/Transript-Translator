@@ -1,11 +1,24 @@
-import { app, shell, BrowserWindow } from 'electron'
+import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { loadServiceConfig } from './services/config'
+import { ConnectionManager } from './services/connections'
 import icon from '../../resources/icon.png?asset'
+
+let connectionManager: ConnectionManager | undefined
+let mainWindow: BrowserWindow | undefined
+let isQuitting = false
+
+ipcMain.handle('connections:check', async (event) => {
+  if (!mainWindow || event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error('Unauthorized connection check request')
+  }
+  return connectionManager?.checkAll() ?? []
+})
 
 function createWindow(): void {
   // Create the browser window.
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
     show: false,
@@ -20,7 +33,7 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    mainWindow?.show()
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -41,6 +54,8 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  const configResult = loadServiceConfig(app.isPackaged, app.getPath('exe'), process.cwd())
+  connectionManager = new ConnectionManager(configResult)
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.transcripttranslator.app')
 
@@ -58,6 +73,13 @@ app.whenReady().then(() => {
     // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
+})
+
+app.on('before-quit', (event) => {
+  if (isQuitting || !connectionManager) return
+  event.preventDefault()
+  isQuitting = true
+  void connectionManager.close().finally(() => app.quit())
 })
 
 // Quit when all windows are closed, except on macOS. There, it's common
