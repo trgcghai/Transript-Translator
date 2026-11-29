@@ -1,6 +1,6 @@
 import { execFile } from 'child_process'
 import { promisify } from 'util'
-import type { SubtitleStream, VideoInspection } from '../../shared/video-types'
+import type { AudioStream, SubtitleStream, VideoInspection } from '../../shared/video-types'
 
 const execFileAsync = promisify(execFile)
 const textCodecs = new Set(['subrip', 'ass', 'ssa', 'webvtt', 'mov_text'])
@@ -10,6 +10,9 @@ interface ProbeStream {
   index?: number
   codec_type?: string
   codec_name?: string
+  channels?: number
+  sample_rate?: string
+  disposition?: { default?: number }
   tags?: { language?: string; title?: string }
 }
 
@@ -43,11 +46,27 @@ export function parseProbeOutput(json: string): VideoInspection {
       }
     })
 
+  const audio: AudioStream[] = streams
+    .filter((stream) => stream.codec_type === 'audio')
+    .map((stream) => {
+      const sampleRate = Number.parseInt(stream.sample_rate ?? '', 10)
+      return {
+        index: stream.index ?? -1,
+        language: stream.tags?.language,
+        title: stream.tags?.title,
+        codec: stream.codec_name ?? 'unknown',
+        ...(Number.isFinite(stream.channels) ? { channels: stream.channels } : {}),
+        ...(Number.isFinite(sampleRate) ? { sampleRate } : {}),
+        isDefault: stream.disposition?.default === 1
+      }
+    })
+
   const durationSeconds = Number.parseFloat(output.format?.duration ?? '0')
   return {
     hasVideo,
     durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : 0,
-    subtitles
+    subtitles,
+    audio
   }
 }
 

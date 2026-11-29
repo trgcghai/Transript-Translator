@@ -1,4 +1,4 @@
-import type { SubtitleStream } from '../../shared/video-types'
+import type { AudioStream, SubtitleStream } from '../../shared/video-types'
 
 export interface ChooseOutputInput {
   sessionId: string
@@ -17,6 +17,12 @@ export function findSupportedSubtitle(
   if (!stream || stream.kind !== 'text') {
     throw new Error('Only text-based subtitles are supported in this version.')
   }
+  return stream
+}
+
+export function findAudioStream(streams: AudioStream[], streamIndex: number): AudioStream {
+  const stream = streams.find((candidate) => candidate.index === streamIndex)
+  if (!stream) throw new Error('Invalid audio stream selection.')
   return stream
 }
 

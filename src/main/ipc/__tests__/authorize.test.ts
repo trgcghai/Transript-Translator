@@ -4,6 +4,7 @@ import {
   assertMainFrame,
   assertOutputSession,
   canStartWithOutput,
+  findAudioStream,
   findSupportedSubtitle,
   validateOutputRequest
 } from '../authorize'
@@ -50,5 +51,20 @@ describe('IPC authorization', () => {
 
   it('does not start when the output dialog is cancelled', () => {
     expect(canStartWithOutput(true, false, false)).toBe(false)
+  })
+})
+
+describe('findAudioStream', () => {
+  const streams = [
+    { index: 2, codec: 'aac', channels: 2, isDefault: false },
+    { index: 6, codec: 'ac3', channels: 6, isDefault: true }
+  ]
+
+  it('finds audio by global stream index', () => {
+    expect(findAudioStream(streams, 6)).toEqual(streams[1])
+  })
+
+  it('rejects an unknown audio stream', () => {
+    expect(() => findAudioStream(streams, 1)).toThrow('Invalid audio stream selection.')
   })
 })

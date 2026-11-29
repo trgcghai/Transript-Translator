@@ -8,10 +8,21 @@ export interface SubtitleStream {
   kind: SubtitleKind
 }
 
+export interface AudioStream {
+  index: number
+  language?: string
+  title?: string
+  codec: string
+  channels?: number
+  sampleRate?: number
+  isDefault: boolean
+}
+
 export interface VideoInspection {
   hasVideo: boolean
   durationSeconds: number
   subtitles: SubtitleStream[]
+  audio: AudioStream[]
 }
 
 export interface VideoSessionSummary extends VideoInspection {
