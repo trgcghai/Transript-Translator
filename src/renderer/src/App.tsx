@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionService, ConnectionStatus } from '../../shared/connection-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
+import { readKnowledgeFileSelection } from '../../shared/knowledge-upload-limits'
 import type {
   VideoJobEvent,
   VideoSessionSummary,
@@ -112,12 +113,7 @@ function App(): React.JSX.Element {
     setKnowledgeEvents([])
     expectedKnowledgeFiles.current = selected.length
     try {
-      const uploads = await Promise.all(
-        selected.map(async (file) => ({
-          fileName: file.name,
-          bytes: new Uint8Array(await file.arrayBuffer())
-        }))
-      )
+      const uploads = await readKnowledgeFileSelection(selected)
       const started = await window.api.ingestKnowledgeFiles(uploads)
       activeKnowledgeJobId.current = started.jobId
       setKnowledgeJobId(started.jobId)

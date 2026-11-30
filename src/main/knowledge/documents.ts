@@ -1,13 +1,26 @@
 import { extname } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { PDFLoader } from '@langchain/community/document_loaders/fs/pdf'
 import { DocxLoader } from '@langchain/community/document_loaders/fs/docx'
 import { TextLoader } from '@langchain/classic/document_loaders/fs/text'
 import { Document } from '@langchain/core/documents'
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters'
+import { validateDocxXmlExpandedSize } from './docx-size-limit'
 
 const supportedExtensions = new Set(['.txt', '.md', '.pdf', '.docx'])
 export const KNOWLEDGE_CHUNK_SIZE = 1000
 export const KNOWLEDGE_CHUNK_OVERLAP = 150
+export const MAX_EXTRACTED_TEXT_CHARACTERS = 5_000_000
+
+export function validateExtractedTextSize(documents: Document[]): void {
+  let extractedCharacters = 0
+  for (const document of documents) {
+    extractedCharacters += document.pageContent.length
+    if (extractedCharacters > MAX_EXTRACTED_TEXT_CHARACTERS) {
+      throw new Error('Reference file exceeds the maximum extracted text size')
+    }
+  }
+}
 
 export async function loadKnowledgeFile(
   filePath: string,
@@ -15,6 +28,11 @@ export async function loadKnowledgeFile(
 ): Promise<Document[]> {
   const extension = extname(displayName || filePath).toLowerCase()
   if (!supportedExtensions.has(extension)) throw new Error('Unsupported reference file type')
+
+  if (extension === '.docx') {
+    const archive = await readFile(filePath)
+    validateDocxXmlExpandedSize(archive, MAX_EXTRACTED_TEXT_CHARACTERS)
+  }
 
   let documents: Document[]
   try {
@@ -51,6 +69,7 @@ export async function loadKnowledgeFile(
     .filter((document) => document.pageContent.length > 0)
 
   if (documents.length === 0) throw new Error('Reference file contains no extractable text')
+  validateExtractedTextSize(documents)
   return documents
 }
 

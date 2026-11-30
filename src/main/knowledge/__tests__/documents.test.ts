@@ -4,8 +4,10 @@ import { Document } from '@langchain/core/documents'
 import {
   KNOWLEDGE_CHUNK_OVERLAP,
   KNOWLEDGE_CHUNK_SIZE,
+  MAX_EXTRACTED_TEXT_CHARACTERS,
   loadKnowledgeFile,
-  splitKnowledgeDocuments
+  splitKnowledgeDocuments,
+  validateExtractedTextSize
 } from '../documents'
 
 const fixtures = join(__dirname, '..', '__fixtures__')
@@ -47,6 +49,14 @@ describe('knowledge documents', () => {
     const emptyFile = join(fixtures, 'empty.txt')
     await expect(loadKnowledgeFile(emptyFile, 'empty.txt')).rejects.toThrow(
       'contains no extractable text'
+    )
+  })
+
+  it('rejectsExtractedTextAboveLimitBeforeChunking', () => {
+    const documents = [new Document({ pageContent: 'x'.repeat(MAX_EXTRACTED_TEXT_CHARACTERS + 1) })]
+
+    expect(() => validateExtractedTextSize(documents)).toThrow(
+      'Reference file exceeds the maximum extracted text size'
     )
   })
 

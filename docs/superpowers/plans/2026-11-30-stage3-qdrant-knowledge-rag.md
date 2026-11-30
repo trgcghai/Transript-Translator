@@ -199,5 +199,6 @@
 - Stage 3 is one video with or without supported text subtitles; Stage 4 adds batch video processing.
 - Qdrant stores the source registry, extracted chunk text, graph facts, vectors, and provenance. Uploaded originals are temporary and deleted after ingestion.
 - A changed embedding model requires a different `QDRANT_COLLECTION` plus re-upload; do not clear or migrate existing Qdrant data automatically.
+- Extracted reference text is capped at 5,000,000 characters; DOCX Word XML expansion is checked before parsing, and renderer file-size limits run before reading upload bytes.
 - Use mocked 9router and Qdrant behavior in automated tests. A live authenticated request is not required.
 - LangChain package integrations must resolve a compatible shared `@langchain/core` version; verify Electron main-process bundling for loaders and provider packages during Task 7.

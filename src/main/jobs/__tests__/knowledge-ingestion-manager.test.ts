@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,7 +35,11 @@ interface Setup {
 }
 
 async function setup(
-  options: { upsert?: () => Promise<void>; facts?: unknown[] } = {}
+  options: {
+    upsert?: () => Promise<void>
+    facts?: unknown[]
+    terminalDirectoryCounts?: number[]
+  } = {}
 ): Promise<Setup> {
   const root = await tempRoot()
   const events: KnowledgeJobEvent[] = []
@@ -71,7 +76,12 @@ async function setup(
     chatModel,
     embeddingModel: 'embed-v1',
     tempRoot: root,
-    onEvent: (event) => events.push(event)
+    onEvent: (event) => {
+      events.push(event)
+      if (['completed', 'duplicate', 'failed', 'cancelled'].includes(event.phase)) {
+        options.terminalDirectoryCounts?.push(readdirSync(root).length)
+      }
+    }
   })
   return { manager, events, store, embeddings, root }
 }
@@ -120,6 +130,15 @@ describe('KnowledgeIngestionManager', () => {
     expect(events.at(-1)?.phase).toBe('duplicate')
     expect(store.upsertKnowledgePoints).not.toHaveBeenCalled()
     expect(store.ensureKnowledgeCollection).not.toHaveBeenCalled()
+  })
+
+  it('emitsTerminalEventAfterTemporaryFilesAreRemoved', async () => {
+    const terminalDirectoryCounts: number[] = []
+    const { manager, events } = await setup({ terminalDirectoryCounts })
+    await manager.start([upload()])
+    await waitForTerminal(events)
+
+    expect(terminalDirectoryCounts).toEqual([0])
   })
 
   it('keepsSameNameChangedContentAsSeparateSources', async () => {

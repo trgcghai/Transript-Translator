@@ -5,6 +5,11 @@ import { basename, extname, join } from 'node:path'
 import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import type { ChatOpenAI } from '@langchain/openai'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../../shared/knowledge-types'
+import {
+  maxKnowledgeBatchBytes,
+  maxKnowledgeFileBytes,
+  maxKnowledgeFiles
+} from '../../shared/knowledge-upload-limits'
 import { extractKnowledgeFacts } from '../knowledge/graph-extraction'
 import { loadKnowledgeFile, splitKnowledgeDocuments } from '../knowledge/documents'
 import {
@@ -15,9 +20,6 @@ import {
 } from '../knowledge/knowledge-store'
 import type { KnowledgeFact } from '../knowledge/types'
 
-const maximumFileBytes = 25 * 1024 * 1024
-const maximumBatchBytes = 100 * 1024 * 1024
-const maximumFiles = 10
 const maximumChunksPerSource = 5000
 const maximumFactsPerChunk = 8
 const embeddingBatchSize = 64
@@ -44,6 +46,12 @@ function isAbortError(error: unknown): boolean {
 
 function safeFailureMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'Reference file contains no extractable text') {
+    return error.message
+  }
+  if (
+    error instanceof Error &&
+    error.message === 'Reference file exceeds the maximum extracted text size'
+  ) {
     return error.message
   }
   return 'Could not process this reference file. Check the file and configured services.'
@@ -80,7 +88,8 @@ export class KnowledgeIngestionManager {
   async start(files: KnowledgeUpload[]): Promise<{ jobId: string }> {
     if (!Array.isArray(files) || files.length === 0)
       throw new Error('Select at least one reference file')
-    if (files.length > maximumFiles) throw new Error('Upload at most 10 reference files at a time')
+    if (files.length > maxKnowledgeFiles)
+      throw new Error('Upload at most 10 reference files at a time')
     let batchBytes = 0
     for (const upload of files) {
       if (!upload || typeof upload.fileName !== 'string' || !(upload.bytes instanceof Uint8Array)) {
@@ -88,7 +97,7 @@ export class KnowledgeIngestionManager {
       }
       batchBytes += upload.bytes.byteLength
     }
-    if (batchBytes > maximumBatchBytes)
+    if (batchBytes > maxKnowledgeBatchBytes)
       throw new Error('Reference uploads exceed the 100 MiB batch limit')
 
     const jobId = randomUUID()
@@ -136,6 +145,12 @@ export class KnowledgeIngestionManager {
     let sourceId: string | undefined
     let writeAttempted = false
     let terminal = false
+    let pendingTerminal:
+      | {
+          phase: 'completed' | 'duplicate' | 'failed' | 'cancelled'
+          metadata: Partial<KnowledgeJobEvent>
+        }
+      | undefined
     const emit = (phase: KnowledgeJobEvent['phase'], metadata: Partial<KnowledgeJobEvent> = {}) => {
       if (terminal) return
       if (
@@ -145,6 +160,8 @@ export class KnowledgeIngestionManager {
         phase === 'cancelled'
       ) {
         terminal = true
+        pendingTerminal = { phase, metadata }
+        return
       }
       try {
         this.dependencies.onEvent({ jobId, fileName, phase, ...metadata })
@@ -156,7 +173,7 @@ export class KnowledgeIngestionManager {
     try {
       assertNotAborted(signal)
       emit('validating')
-      if (upload.bytes.byteLength > maximumFileBytes) {
+      if (upload.bytes.byteLength > maxKnowledgeFileBytes) {
         emit('failed', { message: 'Each reference file must be 25 MiB or smaller.' })
         return
       }
@@ -324,6 +341,18 @@ export class KnowledgeIngestionManager {
     } finally {
       if (tempDirectory)
         await rm(tempDirectory, { recursive: true, force: true }).catch(() => undefined)
+      if (pendingTerminal) {
+        try {
+          this.dependencies.onEvent({
+            jobId,
+            fileName,
+            phase: pendingTerminal.phase,
+            ...pendingTerminal.metadata
+          })
+        } catch {
+          // Terminal progress reporting must not affect completed cleanup.
+        }
+      }
     }
   }
 }

@@ -6,10 +6,9 @@ import type {
 } from '../../shared/video-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
 import type { KnowledgeUpload } from '../../shared/knowledge-types'
+import { maxKnowledgeBatchBytes, maxKnowledgeFileBytes } from '../../shared/knowledge-upload-limits'
 
 const knowledgeFileExtensions = new Set(['.txt', '.md', '.pdf', '.docx'])
-const maxKnowledgeFileBytes = 25 * 1024 * 1024
-const maxKnowledgeBatchBytes = 100 * 1024 * 1024
 
 function hasControlCharacters(value: string): boolean {
   return Array.from(value).some((character) => {
