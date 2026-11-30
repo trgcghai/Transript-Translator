@@ -312,6 +312,7 @@ describe('VideoJobManager', () => {
     const root = await tempRoot()
     const events: VideoJobEvent[] = []
     const calls: string[] = []
+    const retrieveKnowledge = vi.fn().mockResolvedValue([])
     let audioPath = ''
     let muxArgs: string[] = []
     let resolveFinished!: () => void
@@ -336,11 +337,14 @@ describe('VideoJobManager', () => {
           expect(await readFile(path, 'utf8')).toBe('temporary audio')
           return '1\n00:00:00,000 --> 00:00:01,000\nHello\n'
         },
-        translate: async (cues) => {
+        translate: async (cues, _targetLanguage, signal, retrieve) => {
           calls.push('translate')
           await expect(readFile(audioPath)).rejects.toMatchObject({ code: 'ENOENT' })
+          expect(retrieve).toBe(retrieveKnowledge)
+          await retrieve?.('Hello', signal)
           return cues.map((cue) => ({ ...cue, text: 'Bonjour' }))
         },
+        retrieveKnowledge,
         runProcess: async (_command, args) => {
           calls.push('mux')
           muxArgs = args
@@ -540,6 +544,7 @@ describe('VideoJobManager', () => {
     let resolveFinished!: () => void
     const finished = new Promise<void>((resolve) => (resolveFinished = resolve))
     let lockHeld = false
+    const retrieveKnowledge = vi.fn().mockResolvedValue([])
     const manager = new VideoJobManager(
       (event) => {
         events.push(event)
@@ -549,10 +554,13 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, path) =>
           writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues) => {
+        translate: async (cues, _targetLanguage, signal, retrieve) => {
           expect(lockHeld).toBe(true)
+          expect(retrieve).toBe(retrieveKnowledge)
+          await retrieve?.('Hello', signal)
           return cues.map((cue) => ({ ...cue, text: 'Bonjour' }))
         },
+        retrieveKnowledge,
         withKnowledgeLock: async (operation) => {
           lockHeld = true
           try {

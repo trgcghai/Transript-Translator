@@ -22,6 +22,7 @@ import { parseSrt, serializeSrt } from '../media/subtitles'
 import { transcribeAudio } from '../services/transcription'
 import type { SubtitleCue } from '../media/subtitles'
 import { translateCues } from '../services/translation'
+import type { KnowledgeReference } from '../knowledge/knowledge-retriever'
 
 const execFileAsync = promisify(execFile)
 
@@ -34,7 +35,8 @@ type Extract = (
 type Translate = (
   cues: SubtitleCue[],
   targetLanguage: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  retrieveKnowledge?: (query: string, signal: AbortSignal) => Promise<KnowledgeReference[]>
 ) => Promise<SubtitleCue[]>
 type ExtractAudio = (
   videoPath: string,
@@ -74,6 +76,7 @@ interface VideoJobDependencies {
   transcribeAudio?: TranscribeAudio
   translate?: Translate
   runProcess?: RunProcess
+  retrieveKnowledge?: (query: string, signal: AbortSignal) => Promise<KnowledgeReference[]>
   withKnowledgeLock?: <T>(operation: () => Promise<T>) => Promise<T>
 }
 
@@ -229,6 +232,7 @@ export class VideoJobManager {
   private readonly transcribeAudio: TranscribeAudio
   private readonly translate: Translate
   private readonly runProcess: RunProcess
+  private readonly retrieveKnowledge: VideoJobDependencies['retrieveKnowledge']
   private readonly withKnowledgeLock: VideoJobDependencies['withKnowledgeLock']
 
   constructor(
@@ -241,6 +245,7 @@ export class VideoJobManager {
     this.transcribeAudio = dependencies.transcribeAudio ?? transcribeAudio
     this.translate = dependencies.translate ?? translateCues
     this.runProcess = dependencies.runProcess ?? defaultRunProcess
+    this.retrieveKnowledge = dependencies.retrieveKnowledge
     this.withKnowledgeLock = dependencies.withKnowledgeLock
   }
 
@@ -324,7 +329,8 @@ export class VideoJobManager {
       }
       if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
       this.emit({ jobId, phase: 'translating', percent: 45 })
-      const translate = () => this.translate(sourceCues, input.targetLanguage, signal)
+      const translate = () =>
+        this.translate(sourceCues, input.targetLanguage, signal, this.retrieveKnowledge)
       const translatedCues = this.withKnowledgeLock
         ? await this.withKnowledgeLock(translate)
         : await translate()

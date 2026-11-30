@@ -12,6 +12,7 @@ import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manage
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
 import { KnowledgeLibraryCoordinator } from './knowledge/knowledge-library-coordinator'
 import { KnowledgeStore } from './knowledge/knowledge-store'
+import { createKnowledgeRetriever } from './knowledge/knowledge-retriever'
 import { createEmbeddingModel, createKnowledgeChatModel } from './services/langchain-models'
 import {
   assertMainFrame,
@@ -333,7 +334,12 @@ app.whenReady().then(() => {
     (jobEvent) => {
       mainWindow?.webContents.send('video:job-event', jobEvent)
     },
-    { withKnowledgeLock: (operation) => requireKnowledgeCoordinator().runExclusive(operation) }
+    {
+      retrieveKnowledge: connectionManager.getQdrantClient()
+        ? createKnowledgeRetriever(requireKnowledgeStore())
+        : undefined,
+      withKnowledgeLock: (operation) => requireKnowledgeCoordinator().runExclusive(operation)
+    }
   )
   electronApp.setAppUserModelId('com.transcripttranslator.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
