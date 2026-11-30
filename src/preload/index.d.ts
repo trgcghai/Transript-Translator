@@ -1,5 +1,6 @@
 import type { ConnectionStatus } from '../shared/connection-types'
 import type { VideoJobEvent, VideoSessionSummary, VideoStartRequest } from '../shared/video-types'
+import type { BatchInspection } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource, KnowledgeUpload } from '../shared/knowledge-types'
 
 declare global {
@@ -7,6 +8,7 @@ declare global {
     api: {
       checkConnections: () => Promise<ConnectionStatus[]>
       selectVideo: () => Promise<VideoSessionSummary | null>
+      chooseVideoFolder: () => Promise<BatchInspection | null>
       chooseOutput: (
         sessionId: string,
         targetLanguage: string

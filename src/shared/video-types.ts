@@ -30,6 +30,19 @@ export interface VideoSessionSummary extends VideoInspection {
   displayName: string
 }
 
+export interface BatchVideoEntry {
+  entryId: string
+  displayName: string
+  inspection?: VideoInspection
+  issue?: string
+}
+
+export interface BatchInspection {
+  batchId: string
+  entries: BatchVideoEntry[]
+  message?: string
+}
+
 export type VideoSourceSelection =
   | { kind: 'subtitle'; streamIndex: number }
   | { kind: 'audio'; streamIndex: number; sourceLanguage: string }

@@ -10,6 +10,7 @@ import { checkMediaTools } from './media/tools'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
+import { inspectVideoFolder } from './jobs/batch-video-manager'
 import { KnowledgeLibraryCoordinator } from './knowledge/knowledge-library-coordinator'
 import { KnowledgeStore } from './knowledge/knowledge-store'
 import { createKnowledgeRetriever } from './knowledge/knowledge-retriever'
@@ -23,7 +24,7 @@ import {
   validateKnowledgeUploads,
   validateKnowledgeSourceDelete
 } from './ipc/authorize'
-import type { VideoInspection, VideoSessionSummary } from '../shared/video-types'
+import type { BatchInspection, VideoInspection, VideoSessionSummary } from '../shared/video-types'
 import type { KnowledgeJobEvent } from '../shared/knowledge-types'
 import icon from '../../resources/icon.png?asset'
 
@@ -52,6 +53,7 @@ let isQuitting = false
 const videos = new Map<string, StoredVideo>()
 const outputSelections = new Map<string, StoredOutput>()
 const jobOutputs = new Map<string, string>()
+const batchVideos = new Map<string, Map<string, StoredVideo>>()
 
 function authorize(event: Electron.IpcMainInvokeEvent): void {
   assertMainFrame(event.senderFrame, mainWindow?.webContents.mainFrame)
@@ -136,6 +138,44 @@ ipcMain.handle('video:select', async (event): Promise<VideoSessionSummary | null
   const displayName = basename(selection.filePaths[0])
   videos.set(sessionId, { path: selection.filePaths[0], displayName, inspection })
   return { sessionId, displayName, ...inspection }
+})
+
+ipcMain.handle('video:choose-folder', async (event): Promise<BatchInspection | null> => {
+  authorize(event)
+  const tools = await checkMediaTools()
+  if (!tools.ffmpeg || !tools.ffprobe) throw new Error(tools.message)
+  const selection = await dialog.showOpenDialog(mainWindow!, {
+    title: 'Select a folder of videos',
+    properties: ['openDirectory']
+  })
+  if (selection.canceled || !selection.filePaths[0]) return null
+
+  let batch: BatchInspection
+  try {
+    batch = await inspectVideoFolder(selection.filePaths[0], probeVideo)
+  } catch {
+    throw new Error('Could not read the selected folder.')
+  }
+  batchVideos.set(
+    batch.batchId,
+    new Map(
+      batch.entries.flatMap((entry) =>
+        entry.inspection
+          ? [
+              [
+                entry.entryId,
+                {
+                  path: join(selection.filePaths[0], entry.displayName),
+                  displayName: entry.displayName,
+                  inspection: entry.inspection
+                }
+              ] as const
+            ]
+          : []
+      )
+    )
+  )
+  return batch
 })
 
 ipcMain.handle('video:choose-output', async (event, input: unknown) => {

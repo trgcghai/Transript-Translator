@@ -1,10 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
+import type { BatchInspection } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
 
 contextBridge.exposeInMainWorld('api', {
   checkConnections: () => ipcRenderer.invoke('connections:check'),
   selectVideo: () => ipcRenderer.invoke('video:select'),
+  chooseVideoFolder: (): Promise<BatchInspection | null> =>
+    ipcRenderer.invoke('video:choose-folder'),
   chooseOutput: (sessionId: string, targetLanguage: string) =>
     ipcRenderer.invoke('video:choose-output', { sessionId, targetLanguage }),
   startTranslation: (input: VideoStartRequest) => ipcRenderer.invoke('video:start', input),
