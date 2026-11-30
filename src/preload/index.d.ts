@@ -1,6 +1,11 @@
 import type { ConnectionStatus } from '../shared/connection-types'
 import type { VideoJobEvent, VideoSessionSummary, VideoStartRequest } from '../shared/video-types'
-import type { BatchInspection } from '../shared/video-types'
+import type {
+  BatchInspection,
+  BatchJobEvent,
+  BatchReadiness,
+  BatchVideoSelection
+} from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource, KnowledgeUpload } from '../shared/knowledge-types'
 
 declare global {
@@ -9,6 +14,18 @@ declare global {
       checkConnections: () => Promise<ConnectionStatus[]>
       selectVideo: () => Promise<VideoSessionSummary | null>
       chooseVideoFolder: () => Promise<BatchInspection | null>
+      chooseBatchOutputDirectory: (
+        batchId: string
+      ) => Promise<{ outputDirectoryId: string; outputDirectoryName: string } | null>
+      reviewVideoBatch: (input: {
+        batchId: string
+        outputDirectoryId: string
+        selections: BatchVideoSelection[]
+        overwriteApprovedEntryIds: string[]
+      }) => Promise<BatchReadiness>
+      startVideoBatch: (batchId: string) => Promise<{ batchId: string }>
+      stopVideoBatch: (batchId: string) => Promise<void>
+      onBatchJobEvent: (callback: (event: BatchJobEvent) => void) => () => void
       chooseOutput: (
         sessionId: string,
         targetLanguage: string

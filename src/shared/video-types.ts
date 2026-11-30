@@ -43,6 +43,36 @@ export interface BatchInspection {
   message?: string
 }
 
+export interface BatchVideoSelection {
+  entryId: string
+  source: VideoSourceSelection
+  sourceSubtitleCodecs: string[]
+  targetLanguage: string
+  subtitleConsent: boolean
+  audioConsent: boolean
+}
+
+export interface BatchOutputPlan {
+  outputDirectoryId: string
+  outputDirectoryName: string
+}
+
+export interface BatchReadinessEntry {
+  entryId: string
+  displayName: string
+  eligible: boolean
+  reason?: string
+  sourceLabel?: string
+  targetLanguage?: string
+  outputName?: string
+  overwriteRequired?: boolean
+}
+
+export interface BatchReadiness {
+  batchId: string
+  entries: BatchReadinessEntry[]
+}
+
 export type VideoSourceSelection =
   | { kind: 'subtitle'; streamIndex: number }
   | { kind: 'audio'; streamIndex: number; sourceLanguage: string }
@@ -95,4 +125,20 @@ export interface VideoJobEvent {
   percent?: number
   outputName?: string
   message?: string
+}
+
+export interface BatchJobEvent {
+  batchId: string
+  entryId: string
+  phase: VideoJobPhase | 'queued' | 'skipped'
+  percent?: number
+  outcome?: 'completed' | 'failed' | 'cancelled'
+  outputName?: string
+  message?: string
+  completedCount: number
+  failedCount: number
+  skippedCount: number
+  notStartedCount: number
+  cancelledCount: number
+  remainingCount: number
 }

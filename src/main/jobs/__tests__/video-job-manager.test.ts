@@ -97,6 +97,29 @@ describe('buildMuxArgs', () => {
 })
 
 describe('VideoJobManager', () => {
+  it('reports whether a video job is active', async () => {
+    const root = await tempRoot()
+    const manager = new VideoJobManager(() => {}, {
+      tempRoot: root,
+      extract: async (_video, _index, _output, signal) => {
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        )
+      }
+    })
+    expect(manager.isRunning()).toBe(false)
+    const { jobId } = await manager.start({
+      videoPath: 'input.mkv',
+      source: { kind: 'subtitle', streamIndex: 0 },
+      sourceSubtitleCodecs: ['ass'],
+      targetLanguage: 'French',
+      outputPath: 'output.mkv'
+    })
+    expect(manager.isRunning()).toBe(true)
+    await manager.cancel(jobId)
+    expect(manager.isRunning()).toBe(false)
+  })
+
   it('rejects source-as-output before starting a job', async () => {
     const manager = new VideoJobManager(() => {})
 

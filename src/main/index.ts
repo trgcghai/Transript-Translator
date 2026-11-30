@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join, basename, resolve } from 'path'
 import { randomUUID } from 'crypto'
-import { access } from 'fs/promises'
+import { access, readdir } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { loadServiceConfig } from './services/config'
 import type { ServiceConfig } from './services/config'
@@ -11,6 +11,8 @@ import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
 import { inspectVideoFolder } from './jobs/batch-video-manager'
+import { BatchVideoManager } from './jobs/batch-video-manager'
+import { calculateBatchReadiness } from './jobs/batch-video-selection'
 import { KnowledgeLibraryCoordinator } from './knowledge/knowledge-library-coordinator'
 import { KnowledgeStore } from './knowledge/knowledge-store'
 import { createKnowledgeRetriever } from './knowledge/knowledge-retriever'
@@ -24,7 +26,15 @@ import {
   validateKnowledgeUploads,
   validateKnowledgeSourceDelete
 } from './ipc/authorize'
-import type { BatchInspection, VideoInspection, VideoSessionSummary } from '../shared/video-types'
+import type {
+  BatchInspection,
+  BatchJobEvent,
+  BatchReadiness,
+  BatchVideoSelection,
+  VideoInspection,
+  VideoSessionSummary
+} from '../shared/video-types'
+import type { VideoSourceSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent } from '../shared/knowledge-types'
 import icon from '../../resources/icon.png?asset'
 
@@ -45,6 +55,8 @@ interface StoredOutput {
 let connectionManager: ConnectionManager | undefined
 let serviceConfig: ServiceConfig | undefined
 let videoJobManager: VideoJobManager | undefined
+let batchVideoManager: BatchVideoManager | undefined
+let processingAdmission: 'single' | 'batch' | undefined
 let knowledgeLibraryCoordinator: KnowledgeLibraryCoordinator | undefined
 let knowledgeStore: KnowledgeStore | undefined
 let knowledgeIngestionManager: KnowledgeIngestionManager | undefined
@@ -54,6 +66,18 @@ const videos = new Map<string, StoredVideo>()
 const outputSelections = new Map<string, StoredOutput>()
 const jobOutputs = new Map<string, string>()
 const batchVideos = new Map<string, Map<string, StoredVideo>>()
+const batchInspections = new Map<string, BatchInspection>()
+const batchSourceFolders = new Map<string, string>()
+const batchOutputDirectories = new Map<string, { batchId: string; path: string; name: string }>()
+const reviewedBatches = new Map<
+  string,
+  {
+    outputDirectoryId: string
+    selections: BatchVideoSelection[]
+    readiness: BatchReadiness
+    overwriteApprovedEntryIds: string[]
+  }
+>()
 
 function authorize(event: Electron.IpcMainInvokeEvent): void {
   assertMainFrame(event.senderFrame, mainWindow?.webContents.mainFrame)
@@ -175,7 +199,166 @@ ipcMain.handle('video:choose-folder', async (event): Promise<BatchInspection | n
       )
     )
   )
+  batchInspections.set(batch.batchId, batch)
+  batchSourceFolders.set(batch.batchId, resolve(selection.filePaths[0]))
   return batch
+})
+
+ipcMain.handle('video:batch-output', async (event, batchId: unknown) => {
+  authorize(event)
+  if (typeof batchId !== 'string' || !batchVideos.has(batchId)) {
+    throw new Error('Unknown video batch.')
+  }
+  const selection = await dialog.showOpenDialog(mainWindow!, {
+    title: 'Choose the batch output folder',
+    properties: ['openDirectory', 'createDirectory']
+  })
+  if (selection.canceled || !selection.filePaths[0]) return null
+  const outputDirectoryId = randomUUID()
+  const directory = resolve(selection.filePaths[0])
+  const name = basename(directory)
+  batchOutputDirectories.set(outputDirectoryId, { batchId, path: directory, name })
+  return { outputDirectoryId, outputDirectoryName: name }
+})
+
+ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<BatchReadiness> => {
+  authorize(event)
+  if (!input || typeof input !== 'object') throw new Error('Invalid batch review request.')
+  const request = input as Record<string, unknown>
+  if (
+    typeof request.batchId !== 'string' ||
+    typeof request.outputDirectoryId !== 'string' ||
+    !Array.isArray(request.selections) ||
+    !Array.isArray(request.overwriteApprovedEntryIds) ||
+    !request.overwriteApprovedEntryIds.every((id) => typeof id === 'string')
+  ) {
+    throw new Error('Invalid batch review request.')
+  }
+  const batchEntries = batchVideos.get(request.batchId)
+  const batch = batchInspections.get(request.batchId)
+  const outputDirectory = batchOutputDirectories.get(request.outputDirectoryId)
+  if (!batchEntries || !batch || !outputDirectory || outputDirectory.batchId !== request.batchId) {
+    throw new Error('Batch or output folder selection expired.')
+  }
+  const selections = request.selections.map((candidate) => {
+    if (
+      !candidate ||
+      typeof candidate !== 'object' ||
+      !('entryId' in candidate) ||
+      typeof candidate.entryId !== 'string'
+    ) {
+      throw new Error('Invalid video configuration.')
+    }
+    const video = batchEntries.get(candidate.entryId)
+    if (
+      !video ||
+      !('source' in candidate) ||
+      !('targetLanguage' in candidate) ||
+      typeof candidate.targetLanguage !== 'string' ||
+      !('subtitleConsent' in candidate) ||
+      typeof candidate.subtitleConsent !== 'boolean' ||
+      !('audioConsent' in candidate) ||
+      typeof candidate.audioConsent !== 'boolean'
+    ) {
+      throw new Error('Invalid video configuration.')
+    }
+    return {
+      entryId: candidate.entryId,
+      source: candidate.source as VideoSourceSelection,
+      sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
+      targetLanguage: candidate.targetLanguage,
+      subtitleConsent: candidate.subtitleConsent,
+      audioConsent: candidate.audioConsent
+    }
+  })
+  const outputEntries = await readdir(outputDirectory.path, { withFileTypes: true }).catch(() => {
+    throw new Error('Could not read the selected output folder.')
+  })
+  const sourceFolder = batchSourceFolders.get(request.batchId)
+  const normalizedSourceFolder = sourceFolder?.toLowerCase()
+  const normalizedOutputFolder = resolve(outputDirectory.path).toLowerCase()
+  const outputDirectoryContainsSources =
+    process.platform === 'win32'
+      ? normalizedSourceFolder === normalizedOutputFolder
+      : sourceFolder === resolve(outputDirectory.path)
+  const readiness = calculateBatchReadiness(
+    batch,
+    selections,
+    outputEntries.filter((entry) => entry.isFile()).map((entry) => entry.name),
+    request.overwriteApprovedEntryIds as string[],
+    Boolean(
+      serviceConfig?.ninerouterBaseUrl &&
+      serviceConfig.ninerouterApiKey &&
+      serviceConfig.ninerouterSttModel
+    ),
+    outputEntries.filter((entry) => !entry.isFile()).map((entry) => entry.name),
+    outputDirectoryContainsSources
+  )
+  reviewedBatches.set(request.batchId, {
+    outputDirectoryId: request.outputDirectoryId,
+    selections,
+    readiness,
+    overwriteApprovedEntryIds: request.overwriteApprovedEntryIds as string[]
+  })
+  return readiness
+})
+
+ipcMain.handle('video:batch-start', async (event, batchId: unknown) => {
+  authorize(event)
+  if (typeof batchId !== 'string') throw new Error('Invalid video batch.')
+  const reviewed = reviewedBatches.get(batchId)
+  const batch = batchInspections.get(batchId)
+  const videosInBatch = batchVideos.get(batchId)
+  const directory = reviewed && batchOutputDirectories.get(reviewed.outputDirectoryId)
+  if (!reviewed || !batch || !videosInBatch || !directory) {
+    throw new Error('Review this batch before starting it.')
+  }
+  if (!reviewed.readiness.entries.some((entry) => entry.eligible)) {
+    throw new Error('No videos are ready to process.')
+  }
+  const selections = new Map(reviewed.selections.map((selection) => [selection.entryId, selection]))
+  const readinessById = new Map(reviewed.readiness.entries.map((entry) => [entry.entryId, entry]))
+  const items = batch.entries.map((entry) => {
+    const video = videosInBatch.get(entry.entryId)
+    const selection = selections.get(entry.entryId)
+    const ready = readinessById.get(entry.entryId)
+    if (!video || !selection || !ready?.eligible || !ready.outputName) {
+      return { entryId: entry.entryId, displayName: entry.displayName }
+    }
+    return {
+      entryId: entry.entryId,
+      displayName: entry.displayName,
+      video: {
+        videoPath: video.path,
+        source: selection.source,
+        sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
+        targetLanguage: selection.targetLanguage.trim(),
+        outputPath: join(directory.path, ready.outputName),
+        overwriteAllowed: reviewed.overwriteApprovedEntryIds.includes(entry.entryId)
+      }
+    }
+  })
+  if (!batchVideoManager) throw new Error('Batch video processing is unavailable.')
+  if (processingAdmission || videoJobManager?.isRunning()) {
+    throw new Error('Finish current video processing before starting another batch.')
+  }
+  processingAdmission = 'batch'
+  try {
+    await batchVideoManager.start(batchId, items, reviewed.readiness)
+    void batchVideoManager.whenIdle(batchId).then(() => {
+      if (processingAdmission === 'batch') processingAdmission = undefined
+    })
+  } catch (error) {
+    processingAdmission = undefined
+    throw error
+  }
+  return { batchId }
+})
+
+ipcMain.handle('video:batch-stop', async (event, batchId: unknown) => {
+  authorize(event)
+  if (typeof batchId !== 'string') throw new Error('Invalid video batch.')
+  await batchVideoManager?.stop(batchId)
 })
 
 ipcMain.handle('video:choose-output', async (event, input: unknown) => {
@@ -242,6 +425,9 @@ ipcMain.handle(
     }
   ) => {
     authorize(event)
+    if (processingAdmission || videoJobManager?.isRunning()) {
+      throw new Error('Finish current video processing before starting another video.')
+    }
     if (
       typeof input?.sessionId !== 'string' ||
       !input.source ||
@@ -269,6 +455,7 @@ ipcMain.handle(
       )
     }
     if (!videoJobManager) throw new Error('Video processing is unavailable.')
+    processingAdmission = 'single'
     outputSelections.delete(input.outputId)
     let jobId: string
     try {
@@ -282,6 +469,7 @@ ipcMain.handle(
       })
       jobId = started.jobId
     } catch (error) {
+      processingAdmission = undefined
       outputSelections.set(input.outputId, output)
       throw error
     }
@@ -373,6 +561,13 @@ app.whenReady().then(() => {
   videoJobManager = new VideoJobManager(
     (jobEvent) => {
       mainWindow?.webContents.send('video:job-event', jobEvent)
+      batchVideoManager?.handleVideoJobEvent(jobEvent)
+      if (
+        processingAdmission === 'single' &&
+        ['completed', 'failed', 'cancelled'].includes(jobEvent.phase)
+      ) {
+        processingAdmission = undefined
+      }
     },
     {
       retrieveKnowledge: connectionManager.getQdrantClient()
@@ -380,6 +575,15 @@ app.whenReady().then(() => {
         : undefined,
       withKnowledgeLock: (operation) => requireKnowledgeCoordinator().runExclusive(operation)
     }
+  )
+  batchVideoManager = new BatchVideoManager(
+    async (input) => {
+      const started = await videoJobManager!.start(input)
+      jobOutputs.set(started.jobId, input.outputPath)
+      return started
+    },
+    (jobId) => videoJobManager!.cancel(jobId),
+    (batchEvent: BatchJobEvent) => mainWindow?.webContents.send('video:batch-event', batchEvent)
   )
   electronApp.setAppUserModelId('com.transcripttranslator.app')
   app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
@@ -393,7 +597,11 @@ app.on('before-quit', (event) => {
   if (isQuitting || (!connectionManager && !videoJobManager && !knowledgeIngestionManager)) return
   event.preventDefault()
   isQuitting = true
-  void Promise.all([videoJobManager?.cancelAll(), knowledgeIngestionManager?.cancelAll()])
+  void Promise.all([
+    batchVideoManager?.stopAll(),
+    videoJobManager?.cancelAll(),
+    knowledgeIngestionManager?.cancelAll()
+  ])
     .then(() => connectionManager?.close())
     .finally(() => app.quit())
 })

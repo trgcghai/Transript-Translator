@@ -8,6 +8,12 @@ import type {
   VideoSessionSummary,
   VideoSourceSelection
 } from '../../shared/video-types'
+import type {
+  BatchJobEvent,
+  BatchInspection,
+  BatchReadiness,
+  BatchVideoSelection
+} from '../../shared/video-types'
 
 const serviceNames: Record<ConnectionService, string> = {
   postgres: 'PostgreSQL',
@@ -23,6 +29,17 @@ function App(): React.JSX.Element {
   const [statuses, setStatuses] = useState(initialStatuses)
   const [checking, setChecking] = useState(false)
   const [video, setVideo] = useState<VideoSessionSummary | null>(null)
+  const [batch, setBatch] = useState<BatchInspection | null>(null)
+  const [batchOutput, setBatchOutput] = useState<{
+    outputDirectoryId: string
+    outputDirectoryName: string
+  } | null>(null)
+  const [batchSelections, setBatchSelections] = useState<BatchVideoSelection[]>([])
+  const [batchReadiness, setBatchReadiness] = useState<BatchReadiness | null>(null)
+  const [overwriteApproved, setOverwriteApproved] = useState<string[]>([])
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchQueueActive, setBatchQueueActive] = useState(false)
+  const [batchQueueEvents, setBatchQueueEvents] = useState<BatchJobEvent[]>([])
   const [selectedStream, setSelectedStream] = useState<number | null>(null)
   const [selectedAudioStream, setSelectedAudioStream] = useState<number | null>(null)
   const [sourceLanguage, setSourceLanguage] = useState('en')
@@ -75,6 +92,15 @@ function App(): React.JSX.Element {
             setWorkflowError(event.message ?? 'Processing failed.')
           }
         }
+      }),
+    []
+  )
+
+  useEffect(
+    () =>
+      window.api.onBatchJobEvent((event) => {
+        setBatchQueueEvents((current) => [...current, event])
+        if (event.remainingCount === 0 || event.notStartedCount > 0) setBatchQueueActive(false)
       }),
     []
   )
@@ -195,6 +221,113 @@ function App(): React.JSX.Element {
     }
   }
 
+  async function chooseVideoFolder(): Promise<void> {
+    setWorkflowError('')
+    try {
+      const selected = await window.api.chooseVideoFolder()
+      if (!selected) return
+      setBatch(selected)
+      setBatchOutput(null)
+      setBatchReadiness(null)
+      setBatchQueueActive(false)
+      setBatchQueueEvents([])
+      setOverwriteApproved([])
+      setBatchSelections(
+        selected.entries.flatMap((entry) => {
+          if (!entry.inspection) return []
+          const subtitle = entry.inspection.subtitles.find((stream) => stream.kind === 'text')
+          const audio =
+            entry.inspection.audio.find((stream) => stream.isDefault) ?? entry.inspection.audio[0]
+          const source: VideoSourceSelection | null = subtitle
+            ? { kind: 'subtitle', streamIndex: subtitle.index }
+            : audio
+              ? { kind: 'audio', streamIndex: audio.index, sourceLanguage: 'en' }
+              : null
+          if (!source) return []
+          return [
+            {
+              entryId: entry.entryId,
+              source,
+              sourceSubtitleCodecs: entry.inspection.subtitles.map((stream) => stream.codec),
+              targetLanguage: '',
+              subtitleConsent: false,
+              audioConsent: false
+            }
+          ]
+        })
+      )
+    } catch (error) {
+      setWorkflowError(error instanceof Error ? error.message : 'Could not inspect this folder.')
+    }
+  }
+
+  async function chooseBatchOutput(): Promise<void> {
+    if (!batch) return
+    try {
+      const selected = await window.api.chooseBatchOutputDirectory(batch.batchId)
+      if (!selected) return
+      setBatchOutput(selected)
+      setBatchReadiness(null)
+    } catch (error) {
+      setWorkflowError(
+        error instanceof Error ? error.message : 'Could not select an output folder.'
+      )
+    }
+  }
+
+  async function reviewBatch(): Promise<void> {
+    if (!batch || !batchOutput) return
+    setBatchBusy(true)
+    try {
+      setBatchReadiness(
+        await window.api.reviewVideoBatch({
+          batchId: batch.batchId,
+          outputDirectoryId: batchOutput.outputDirectoryId,
+          selections: batchSelections,
+          overwriteApprovedEntryIds: overwriteApproved
+        })
+      )
+    } catch (error) {
+      setWorkflowError(error instanceof Error ? error.message : 'Could not review this batch.')
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  async function startVideoBatch(): Promise<void> {
+    if (!batch || !batchReadiness?.entries.some((entry) => entry.eligible)) return
+    setWorkflowError('')
+    setBatchQueueEvents([])
+    setBatchReadiness(null)
+    setOverwriteApproved([])
+    setBatchQueueActive(true)
+    try {
+      await window.api.startVideoBatch(batch.batchId)
+    } catch (error) {
+      setBatchQueueActive(false)
+      setWorkflowError(error instanceof Error ? error.message : 'Could not start this batch.')
+    }
+  }
+
+  async function stopVideoBatch(): Promise<void> {
+    if (!batch) return
+    try {
+      await window.api.stopVideoBatch(batch.batchId)
+      setBatchQueueActive(false)
+    } catch (error) {
+      setWorkflowError(error instanceof Error ? error.message : 'Could not stop this batch.')
+    }
+  }
+
+  function updateBatchSelection(entryId: string, update: Partial<BatchVideoSelection>): void {
+    setBatchSelections((current) =>
+      current.map((selection) =>
+        selection.entryId === entryId ? { ...selection, ...update } : selection
+      )
+    )
+    setBatchReadiness(null)
+  }
+
   async function chooseOutput(): Promise<void> {
     if (!video || !targetLanguage.trim()) return
     setWorkflowError('')
@@ -268,13 +401,268 @@ function App(): React.JSX.Element {
           ))}
         </ul>
       </section>
+      <section className="video-workflow batch-workflow" aria-labelledby="batch-heading">
+        <div className="workflow-title">
+          <div>
+            <h2 id="batch-heading">Process a folder</h2>
+            <p>Review videos in one folder, configure each source, then process them in order.</p>
+          </div>
+          <button type="button" onClick={() => void chooseVideoFolder()} disabled={batchBusy}>
+            {batch ? 'Choose another folder' : 'Choose video folder'}
+          </button>
+        </div>
+        {batch && (
+          <div className="batch-setup">
+            <p className="selected-video">
+              {batch.entries.length} supported video{batch.entries.length === 1 ? '' : 's'} found
+            </p>
+            {batch.message && <p className="workflow-hint">{batch.message}</p>}
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => void chooseBatchOutput()}
+            >
+              {batchOutput?.outputDirectoryName ?? 'Choose output folder'}
+            </button>
+            {batch.entries.map((entry) => {
+              const selection = batchSelections.find((item) => item.entryId === entry.entryId)
+              const usesSubtitle = Boolean(
+                entry.inspection?.subtitles.some((item) => item.kind === 'text')
+              )
+              return (
+                <article className="batch-video-card" key={entry.entryId}>
+                  <h3>{entry.displayName}</h3>
+                  {!entry.inspection ? (
+                    <p className="workflow-error">{entry.issue ?? 'Inspection failed.'}</p>
+                  ) : !selection ? (
+                    <p className="workflow-error">
+                      No supported text subtitle or audio track is available.
+                    </p>
+                  ) : (
+                    <>
+                      <label>
+                        {usesSubtitle ? 'Subtitle track' : 'Audio track for transcription'}
+                        <select
+                          value={selection.source.streamIndex}
+                          onChange={(event) => {
+                            const streamIndex = Number(event.target.value)
+                            updateBatchSelection(entry.entryId, {
+                              source: usesSubtitle
+                                ? { kind: 'subtitle', streamIndex }
+                                : { kind: 'audio', streamIndex, sourceLanguage: 'en' },
+                              subtitleConsent: false,
+                              audioConsent: false
+                            })
+                          }}
+                        >
+                          {(usesSubtitle ? entry.inspection.subtitles : entry.inspection.audio).map(
+                            (stream) => (
+                              <option
+                                key={stream.index}
+                                value={stream.index}
+                                disabled={'kind' in stream && stream.kind !== 'text'}
+                              >
+                                {stream.language ?? 'Unknown language'} ·{' '}
+                                {stream.title ?? stream.codec}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                      {!usesSubtitle && (
+                        <label>
+                          Spoken source language
+                          <select
+                            value={
+                              selection.source.kind === 'audio'
+                                ? selection.source.sourceLanguage
+                                : 'en'
+                            }
+                            onChange={(event) => {
+                              if (selection.source.kind === 'audio')
+                                updateBatchSelection(entry.entryId, {
+                                  source: {
+                                    ...selection.source,
+                                    sourceLanguage: event.target.value
+                                  },
+                                  audioConsent: false
+                                })
+                            }}
+                          >
+                            {sourceLanguageOptions.map((language) => (
+                              <option key={language.code} value={language.code}>
+                                {language.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label>
+                        Target language
+                        <input
+                          value={selection.targetLanguage}
+                          onChange={(event) =>
+                            updateBatchSelection(entry.entryId, {
+                              targetLanguage: event.target.value
+                            })
+                          }
+                          placeholder="e.g. Vietnamese"
+                        />
+                      </label>
+                      <label className="privacy-consent">
+                        <input
+                          type="checkbox"
+                          checked={
+                            usesSubtitle ? selection.subtitleConsent : selection.audioConsent
+                          }
+                          onChange={(event) =>
+                            updateBatchSelection(
+                              entry.entryId,
+                              usesSubtitle
+                                ? { subtitleConsent: event.target.checked }
+                                : { audioConsent: event.target.checked }
+                            )
+                          }
+                        />
+                        {usesSubtitle
+                          ? 'Send subtitle text and retrieved reference passages to 9router for translation.'
+                          : 'Send selected audio to 9router for transcription; transcript and reference passages may be sent for translation.'}
+                      </label>
+                    </>
+                  )}
+                </article>
+              )
+            })}
+            <div className="workflow-actions">
+              <button
+                type="button"
+                onClick={() => void reviewBatch()}
+                disabled={!batchOutput || batchBusy}
+              >
+                {batchBusy ? 'Reviewing…' : 'Review readiness'}
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => {
+                  setBatch(null)
+                  setBatchOutput(null)
+                  setBatchReadiness(null)
+                }}
+              >
+                Stop setup
+              </button>
+            </div>
+            {batchReadiness && (
+              <div className="batch-readiness" aria-live="polite">
+                <h3>Readiness review</h3>
+                <p>Ineligible items will be skipped when you continue.</p>
+                <ul>
+                  {batchReadiness.entries.map((item) => (
+                    <li key={item.entryId}>
+                      <strong>{item.displayName}</strong>
+                      <span>
+                        {item.eligible
+                          ? `Ready · ${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
+                          : item.reason}
+                      </span>
+                      {item.overwriteRequired && (
+                        <label className="privacy-consent">
+                          <input
+                            type="checkbox"
+                            checked={overwriteApproved.includes(item.entryId)}
+                            onChange={(event) => {
+                              setOverwriteApproved((current) =>
+                                event.target.checked
+                                  ? [...current, item.entryId]
+                                  : current.filter((id) => id !== item.entryId)
+                              )
+                              setBatchReadiness(null)
+                            }}
+                          />
+                          Replace existing output
+                        </label>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => void reviewBatch()}
+                  disabled={batchBusy}
+                >
+                  Update readiness
+                </button>
+                <div className="workflow-actions">
+                  <button
+                    type="button"
+                    onClick={() => void startVideoBatch()}
+                    disabled={
+                      batchQueueActive || !batchReadiness.entries.some((entry) => entry.eligible)
+                    }
+                  >
+                    Continue with ready videos
+                  </button>
+                  {batchQueueActive && (
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void stopVideoBatch()}
+                    >
+                      Stop processing
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {batchQueueEvents.length > 0 && (
+              <div className="batch-readiness" aria-live="polite">
+                <h3>{batchQueueActive ? 'Processing batch' : 'Batch summary'}</h3>
+                {(() => {
+                  const latest = batchQueueEvents[batchQueueEvents.length - 1]
+                  return (
+                    <p>
+                      {latest.completedCount} completed · {latest.failedCount} failed ·{' '}
+                      {latest.cancelledCount} cancelled · {latest.skippedCount} skipped ·{' '}
+                      {latest.notStartedCount} not started
+                    </p>
+                  )
+                })()}
+                <ul>
+                  {Array.from(
+                    new Map(batchQueueEvents.map((event) => [event.entryId, event])).values()
+                  ).map((event) => (
+                    <li key={event.entryId}>
+                      <strong>
+                        {batch?.entries.find((entry) => entry.entryId === event.entryId)
+                          ?.displayName ?? event.entryId}
+                      </strong>
+                      <span>
+                        {event.phase === 'queued' ? 'Queued' : event.phase.replaceAll('-', ' ')}
+                        {event.percent !== undefined ? ` · ${event.percent}%` : ''}
+                        {event.message ? ` · ${event.message}` : ''}
+                        {event.outputName ? ` · ${event.outputName}` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
       <section className="video-workflow" aria-labelledby="video-heading">
         <div className="workflow-title">
           <div>
             <h2 id="video-heading">Translate one video</h2>
             <p>Choose a video with subtitles or an audio track to transcribe.</p>
           </div>
-          <button type="button" onClick={() => void selectVideo()} disabled={busy}>
+          <button
+            type="button"
+            onClick={() => void selectVideo()}
+            disabled={busy || batchQueueActive}
+          >
             {video ? 'Choose another video' : 'Choose video'}
           </button>
         </div>
@@ -318,7 +706,7 @@ function App(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void chooseOutput()}
-                  disabled={!targetLanguage.trim() || busy}
+                  disabled={!targetLanguage.trim() || busy || batchQueueActive}
                 >
                   {output?.outputName ?? 'Choose output file'}
                 </button>
@@ -337,7 +725,7 @@ function App(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => void startTranslation()}
-                    disabled={!output || !subtitleConsent || busy}
+                    disabled={!output || !subtitleConsent || busy || batchQueueActive}
                   >
                     Translate video
                   </button>
@@ -410,7 +798,7 @@ function App(): React.JSX.Element {
                 <button
                   type="button"
                   onClick={() => void chooseOutput()}
-                  disabled={!targetLanguage.trim() || busy}
+                  disabled={!targetLanguage.trim() || busy || batchQueueActive}
                 >
                   {output?.outputName ?? 'Choose output file'}
                 </button>
@@ -431,7 +819,7 @@ function App(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => void startTranslation()}
-                    disabled={!output || !audioConsent || busy}
+                    disabled={!output || !audioConsent || busy || batchQueueActive}
                   >
                     Transcribe and translate
                   </button>

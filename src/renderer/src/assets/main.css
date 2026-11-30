@@ -270,6 +270,69 @@ h1 {
   border-top: 1px solid #ffffff1a;
 }
 
+.batch-setup {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.batch-video-card,
+.batch-readiness {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #ffffff1a;
+  border-radius: 10px;
+  background: #11182080;
+}
+
+.batch-video-card h3,
+.batch-readiness h3 {
+  color: #f3f6f9;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.batch-video-card label {
+  display: grid;
+  gap: 7px;
+  color: #dce5ec;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.batch-video-card select,
+.batch-video-card input:not([type='checkbox']) {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #ffffff24;
+  border-radius: 8px;
+  background: #111820;
+  color: #f3f6f9;
+  font: inherit;
+}
+
+.batch-readiness ul {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.batch-readiness li {
+  display: grid;
+  gap: 5px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ffffff12;
+  color: #b7c3ce;
+  font-size: 12px;
+}
+
+.batch-readiness li strong {
+  color: #e7edf2;
+}
+
 .workflow-title {
   display: flex;
   align-items: center;

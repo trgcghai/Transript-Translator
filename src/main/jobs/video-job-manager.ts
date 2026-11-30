@@ -249,6 +249,10 @@ export class VideoJobManager {
     this.withKnowledgeLock = dependencies.withKnowledgeLock
   }
 
+  isRunning(): boolean {
+    return this.jobs.size > 0
+  }
+
   async start(input: VideoJobInput): Promise<{ jobId: string }> {
     if (await isSameFile(input.videoPath, input.outputPath)) {
       throw new Error('Output cannot replace the source video.')

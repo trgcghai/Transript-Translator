@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
-import type { BatchInspection } from '../shared/video-types'
+import type { BatchInspection, BatchJobEvent, BatchVideoSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
 
 contextBridge.exposeInMainWorld('api', {
@@ -8,6 +8,22 @@ contextBridge.exposeInMainWorld('api', {
   selectVideo: () => ipcRenderer.invoke('video:select'),
   chooseVideoFolder: (): Promise<BatchInspection | null> =>
     ipcRenderer.invoke('video:choose-folder'),
+  chooseBatchOutputDirectory: (batchId: string) =>
+    ipcRenderer.invoke('video:batch-output', batchId),
+  reviewVideoBatch: (input: {
+    batchId: string
+    outputDirectoryId: string
+    selections: BatchVideoSelection[]
+    overwriteApprovedEntryIds: string[]
+  }) => ipcRenderer.invoke('video:batch-review', input),
+  startVideoBatch: (batchId: string) => ipcRenderer.invoke('video:batch-start', batchId),
+  stopVideoBatch: (batchId: string) => ipcRenderer.invoke('video:batch-stop', batchId),
+  onBatchJobEvent: (callback: (event: BatchJobEvent) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: BatchJobEvent) =>
+      callback(payload)
+    ipcRenderer.on('video:batch-event', listener)
+    return () => ipcRenderer.removeListener('video:batch-event', listener)
+  },
   chooseOutput: (sessionId: string, targetLanguage: string) =>
     ipcRenderer.invoke('video:choose-output', { sessionId, targetLanguage }),
   startTranslation: (input: VideoStartRequest) => ipcRenderer.invoke('video:start', input),
