@@ -14,15 +14,14 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('LangChain model configuration', () => {
   it('configuresOpenAiCompatibleEmbeddingEndpoint', async () => {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({
-            object: 'list',
-            data: [{ object: 'embedding', index: 0, embedding: [0.1, 0.2] }]
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } }
-        )
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          object: 'list',
+          data: [{ object: 'embedding', index: 0, embedding: [0.1, 0.2] }]
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
     )
     vi.stubGlobal('fetch', fetchMock)
 
@@ -39,7 +38,8 @@ describe('LangChain model configuration', () => {
   })
 
   it('batchesEmbeddingInputs', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).endsWith('/embeddings')) throw new Error('Unexpected embedding endpoint')
       const body = JSON.parse(String(init?.body)) as { input: string[] }
       return new Response(
         JSON.stringify({
