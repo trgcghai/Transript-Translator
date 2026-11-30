@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { ConnectionService, ConnectionStatus } from '../../shared/connection-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
@@ -14,6 +15,57 @@ import type {
   BatchReadiness,
   BatchVideoSelection
 } from '../../shared/video-types'
+import {
+  BookOpen,
+  Database,
+  FolderOpen,
+  Languages,
+  Network,
+  PlugZap,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  Upload
+} from 'lucide-react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
+import { Badge } from '@renderer/components/ui/badge'
+import { Button } from '@renderer/components/ui/button'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle
+} from '@renderer/components/ui/empty'
+import { Field, FieldContent, FieldGroup, FieldLabel } from '@renderer/components/ui/field'
+import { Input } from '@renderer/components/ui/input'
+import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle
+} from '@renderer/components/ui/item'
+import { Progress } from '@renderer/components/ui/progress'
+import { Spinner } from '@renderer/components/ui/spinner'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 
 const serviceNames: Record<ConnectionService, string> = {
   postgres: 'PostgreSQL',
@@ -21,9 +73,122 @@ const serviceNames: Record<ConnectionService, string> = {
   ninerouter: '9router'
 }
 
+const serviceIcons: Record<ConnectionService, typeof Database> = {
+  postgres: Database,
+  qdrant: Network,
+  ninerouter: PlugZap
+}
+
+const connectionStateLabels = {
+  'not-checked': 'Not checked',
+  connected: 'Connected',
+  'not-configured': 'Not configured',
+  error: 'Connection failed'
+} as const
+
 const initialStatuses: ConnectionStatus[] = (Object.keys(serviceNames) as ConnectionService[]).map(
   (service) => ({ service, state: 'not-checked', message: 'Not checked yet.' })
 )
+
+interface SelectOption {
+  value: string
+  label: string
+  disabled?: boolean
+}
+
+function SelectField({
+  id,
+  name,
+  label,
+  value,
+  options,
+  onValueChange
+}: {
+  id: string
+  name: string
+  label: string
+  value: string
+  options: SelectOption[]
+  onValueChange: (value: string) => void
+}): React.JSX.Element {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select value={value} onValueChange={onValueChange}>
+        <SelectTrigger id={id} name={name} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  )
+}
+
+function TextField({
+  id,
+  name,
+  label,
+  value,
+  placeholder,
+  onChange
+}: {
+  id: string
+  name: string
+  label: string
+  value: string
+  placeholder?: string
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        name={name}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </Field>
+  )
+}
+
+function ConsentField({
+  id,
+  name,
+  checked,
+  disabled,
+  onCheckedChange,
+  children
+}: {
+  id: string
+  name: string
+  checked: boolean
+  disabled?: boolean
+  onCheckedChange: (checked: boolean) => void
+  children: ReactNode
+}): React.JSX.Element {
+  return (
+    <Field orientation="horizontal">
+      <Checkbox
+        id={id}
+        name={name}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(value) => onCheckedChange(value === true)}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id}>{children}</FieldLabel>
+      </FieldContent>
+    </Field>
+  )
+}
 
 function App(): React.JSX.Element {
   const [statuses, setStatuses] = useState(initialStatuses)
@@ -374,616 +539,812 @@ function App(): React.JSX.Element {
     }
   }
 
+  const translateActive = busy || batchQueueActive
+
   return (
-    <main className="welcome">
-      <p className="eyebrow">TRANSCRIPT WORKSPACE</p>
-      <h1>Transcript Translator</h1>
-      <p className="description">
-        Your desktop workspace for translating video transcripts starts here.
-      </p>
-      <section className="connections" aria-labelledby="connections-heading">
-        <div className="connections-heading">
-          <div>
-            <h2 id="connections-heading">Service connections</h2>
-            <p>Connection details are loaded from your .env file.</p>
-          </div>
-          <button type="button" onClick={() => void checkConnections()} disabled={checking}>
-            {checking ? 'Checking…' : 'Check connections'}
-          </button>
+    <Tabs defaultValue="translate" className="app-shell">
+      <header className="app-header">
+        <div className="app-brand">
+          <Languages aria-hidden="true" />
+          <span>Transcript Translator</span>
         </div>
-        <ul className="connection-list">
-          {statuses.map(({ service, state, message }) => (
-            <li className="connection-row" key={service}>
-              <span className={`connection-indicator ${state}`} aria-hidden="true" />
-              <span className="connection-name">{serviceNames[service]}</span>
-              <span className="connection-message">{message}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="video-workflow batch-workflow" aria-labelledby="batch-heading">
-        <div className="workflow-title">
-          <div>
-            <h2 id="batch-heading">Process a folder</h2>
-            <p>Review videos in one folder, configure each source, then process them in order.</p>
+        <TabsList variant="line" className="top-tabs">
+          <TabsTrigger value="translate">
+            Translate
+            {translateActive && <Badge variant="secondary">Active</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="knowledge">Knowledge</TabsTrigger>
+          <TabsTrigger value="connections">Connections</TabsTrigger>
+        </TabsList>
+      </header>
+      <TabsContent value="connections" className="app-content">
+        <div className="tab-page">
+          <div className="tab-heading connections-heading">
+            <div>
+              <h1>Service connections</h1>
+              <p>Connection settings are loaded from your .env file.</p>
+            </div>
+            <Button type="button" onClick={() => void checkConnections()} disabled={checking}>
+              {checking && <RefreshCw data-icon="inline-start" className="animate-spin" />}
+              {checking ? 'Checking…' : 'Check all connections'}
+            </Button>
           </div>
-          <button type="button" onClick={() => void chooseVideoFolder()} disabled={batchBusy}>
-            {batch ? 'Choose another folder' : 'Choose video folder'}
-          </button>
-        </div>
-        {batch && (
-          <div className="batch-setup">
-            <p className="selected-video">
-              {batch.entries.length} supported video{batch.entries.length === 1 ? '' : 's'} found
-            </p>
-            {batch.message && <p className="workflow-hint">{batch.message}</p>}
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => void chooseBatchOutput()}
-            >
-              {batchOutput?.outputDirectoryName ?? 'Choose output folder'}
-            </button>
-            {batch.entries.map((entry) => {
-              const selection = batchSelections.find((item) => item.entryId === entry.entryId)
-              const usesSubtitle = Boolean(
-                entry.inspection?.subtitles.some((item) => item.kind === 'text')
-              )
+          <div className="connection-grid">
+            {statuses.map(({ service, state, message }) => {
+              const ServiceIcon = serviceIcons[service]
+              const badgeVariant =
+                state === 'error' ? 'destructive' : state === 'connected' ? 'secondary' : 'outline'
               return (
-                <article className="batch-video-card" key={entry.entryId}>
-                  <h3>{entry.displayName}</h3>
-                  {!entry.inspection ? (
-                    <p className="workflow-error">{entry.issue ?? 'Inspection failed.'}</p>
-                  ) : !selection ? (
-                    <p className="workflow-error">
-                      No supported text subtitle or audio track is available.
-                    </p>
-                  ) : (
-                    <>
-                      <label>
-                        {usesSubtitle ? 'Subtitle track' : 'Audio track for transcription'}
-                        <select
-                          value={selection.source.streamIndex}
-                          onChange={(event) => {
-                            const streamIndex = Number(event.target.value)
-                            updateBatchSelection(entry.entryId, {
-                              source: usesSubtitle
-                                ? { kind: 'subtitle', streamIndex }
-                                : { kind: 'audio', streamIndex, sourceLanguage: 'en' },
-                              subtitleConsent: false,
-                              audioConsent: false
-                            })
-                          }}
-                        >
-                          {(usesSubtitle ? entry.inspection.subtitles : entry.inspection.audio).map(
-                            (stream) => (
-                              <option
-                                key={stream.index}
-                                value={stream.index}
-                                disabled={'kind' in stream && stream.kind !== 'text'}
-                              >
-                                {stream.language ?? 'Unknown language'} ·{' '}
-                                {stream.title ?? stream.codec}
-                              </option>
-                            )
-                          )}
-                        </select>
-                      </label>
-                      {!usesSubtitle && (
-                        <label>
-                          Spoken source language
-                          <select
-                            value={
-                              selection.source.kind === 'audio'
-                                ? selection.source.sourceLanguage
-                                : 'en'
-                            }
-                            onChange={(event) => {
-                              if (selection.source.kind === 'audio')
-                                updateBatchSelection(entry.entryId, {
-                                  source: {
-                                    ...selection.source,
-                                    sourceLanguage: event.target.value
-                                  },
-                                  audioConsent: false
-                                })
-                            }}
-                          >
-                            {sourceLanguageOptions.map((language) => (
-                              <option key={language.code} value={language.code}>
-                                {language.name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
-                      <label>
-                        Target language
-                        <input
-                          value={selection.targetLanguage}
-                          onChange={(event) =>
-                            updateBatchSelection(entry.entryId, {
-                              targetLanguage: event.target.value
-                            })
-                          }
-                          placeholder="e.g. Vietnamese"
-                        />
-                      </label>
-                      <label className="privacy-consent">
-                        <input
-                          type="checkbox"
-                          checked={
-                            usesSubtitle ? selection.subtitleConsent : selection.audioConsent
-                          }
-                          onChange={(event) =>
-                            updateBatchSelection(
-                              entry.entryId,
-                              usesSubtitle
-                                ? { subtitleConsent: event.target.checked }
-                                : { audioConsent: event.target.checked }
-                            )
-                          }
-                        />
-                        {usesSubtitle
-                          ? 'Send subtitle text and retrieved reference passages to 9router for translation.'
-                          : 'Send selected audio to 9router for transcription; transcript and reference passages may be sent for translation.'}
-                      </label>
-                    </>
-                  )}
-                </article>
+                <Card className="connection-card" key={service}>
+                  <CardHeader className="connection-card-header">
+                    <ServiceIcon aria-hidden="true" />
+                    <CardTitle>{serviceNames[service]}</CardTitle>
+                    <Badge variant={badgeVariant}>{connectionStateLabels[state]}</Badge>
+                  </CardHeader>
+                  <CardContent>
+                    <CardDescription className="connection-description">{message}</CardDescription>
+                  </CardContent>
+                </Card>
               )
             })}
-            <div className="workflow-actions">
-              <button
-                type="button"
-                onClick={() => void reviewBatch()}
-                disabled={!batchOutput || batchBusy}
-              >
-                {batchBusy ? 'Reviewing…' : 'Review readiness'}
-              </button>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => {
-                  setBatch(null)
-                  setBatchOutput(null)
-                  setBatchReadiness(null)
-                }}
-              >
-                Stop setup
-              </button>
-            </div>
-            {batchReadiness && (
-              <div className="batch-readiness" aria-live="polite">
-                <h3>Readiness review</h3>
-                <p>Ineligible items will be skipped when you continue.</p>
-                <ul>
-                  {batchReadiness.entries.map((item) => (
-                    <li key={item.entryId}>
-                      <strong>{item.displayName}</strong>
-                      <span>
-                        {item.eligible
-                          ? `Ready · ${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
-                          : item.reason}
-                      </span>
-                      {item.overwriteRequired && (
-                        <label className="privacy-consent">
-                          <input
-                            type="checkbox"
-                            checked={overwriteApproved.includes(item.entryId)}
-                            onChange={(event) => {
-                              setOverwriteApproved((current) =>
-                                event.target.checked
-                                  ? [...current, item.entryId]
-                                  : current.filter((id) => id !== item.entryId)
-                              )
-                              setBatchReadiness(null)
+          </div>
+        </div>
+      </TabsContent>
+      <TabsContent value="translate" className="app-content">
+        <div className="tab-page">
+          <div className="tab-heading">
+            <h1>Translate videos</h1>
+            <p>Choose a video workflow and prepare its output.</p>
+          </div>
+          <Tabs defaultValue="batch" className="mode-tabs">
+            <TabsList className="mode-tabs-list">
+              <TabsTrigger value="batch">Folder batch</TabsTrigger>
+              <TabsTrigger value="single">Single video</TabsTrigger>
+            </TabsList>
+            <TabsContent value="batch" className="mode-content">
+              <section className="workflow-section batch-section" aria-labelledby="batch-heading">
+                <div className="workflow-title">
+                  <div>
+                    <h2 id="batch-heading">Process a folder</h2>
+                    <p>
+                      Review videos in one folder, configure each source, then process them in
+                      order.
+                    </p>
+                  </div>
+                  {batch && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void chooseVideoFolder()}
+                      disabled={batchBusy}
+                    >
+                      Choose another folder
+                    </Button>
+                  )}
+                </div>
+                {!batch && (
+                  <Empty className="workflow-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <FolderOpen aria-hidden="true" />
+                      </EmptyMedia>
+                      <EmptyTitle>No folder selected</EmptyTitle>
+                      <EmptyDescription>
+                        Select a folder to review its videos and set up a sequential batch.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button
+                        type="button"
+                        onClick={() => void chooseVideoFolder()}
+                        disabled={batchBusy}
+                      >
+                        Choose video folder
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                )}
+                {batch && (
+                  <div className="batch-setup">
+                    <p className="selected-item">
+                      {batch.entries.length} supported video{batch.entries.length === 1 ? '' : 's'}{' '}
+                      found
+                    </p>
+                    {batch.message && <p className="text-muted-foreground">{batch.message}</p>}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void chooseBatchOutput()}
+                    >
+                      {batchOutput?.outputDirectoryName ?? 'Choose output folder'}
+                    </Button>
+                    {batch.entries.map((entry) => {
+                      const selection = batchSelections.find(
+                        (item) => item.entryId === entry.entryId
+                      )
+                      const usesSubtitle = Boolean(
+                        entry.inspection?.subtitles.some((item) => item.kind === 'text')
+                      )
+                      return (
+                        <Card className="batch-entry-card" key={entry.entryId}>
+                          <CardHeader>
+                            <CardTitle className="break-words">{entry.displayName}</CardTitle>
+                          </CardHeader>
+                          <CardContent className="batch-video-content">
+                            {!entry.inspection ? (
+                              <p className="text-destructive">
+                                {entry.issue ?? 'Inspection failed.'}
+                              </p>
+                            ) : !selection ? (
+                              <p className="text-destructive">
+                                No supported text subtitle or audio track is available.
+                              </p>
+                            ) : (
+                              <FieldGroup>
+                                <SelectField
+                                  id={`batch-track-${entry.entryId}`}
+                                  name={`batch-track-${entry.entryId}`}
+                                  label={
+                                    usesSubtitle
+                                      ? 'Subtitle track'
+                                      : 'Audio track for transcription'
+                                  }
+                                  value={String(selection.source.streamIndex)}
+                                  options={(usesSubtitle
+                                    ? entry.inspection.subtitles
+                                    : entry.inspection.audio
+                                  ).map((stream) => ({
+                                    value: String(stream.index),
+                                    label: `${stream.language ?? 'Unknown language'} · ${stream.title ?? stream.codec}`,
+                                    disabled: 'kind' in stream && stream.kind !== 'text'
+                                  }))}
+                                  onValueChange={(value) => {
+                                    const streamIndex = Number(value)
+                                    updateBatchSelection(entry.entryId, {
+                                      source: usesSubtitle
+                                        ? { kind: 'subtitle', streamIndex }
+                                        : { kind: 'audio', streamIndex, sourceLanguage: 'en' },
+                                      subtitleConsent: false,
+                                      audioConsent: false
+                                    })
+                                  }}
+                                />
+                                {!usesSubtitle && (
+                                  <SelectField
+                                    id={`batch-source-language-${entry.entryId}`}
+                                    name={`batch-source-language-${entry.entryId}`}
+                                    label="Spoken source language"
+                                    value={
+                                      selection.source.kind === 'audio'
+                                        ? selection.source.sourceLanguage
+                                        : 'en'
+                                    }
+                                    options={sourceLanguageOptions.map((language) => ({
+                                      value: language.code,
+                                      label: language.name
+                                    }))}
+                                    onValueChange={(value) => {
+                                      if (selection.source.kind === 'audio')
+                                        updateBatchSelection(entry.entryId, {
+                                          source: {
+                                            ...selection.source,
+                                            sourceLanguage: value
+                                          },
+                                          audioConsent: false
+                                        })
+                                    }}
+                                  />
+                                )}
+                                <TextField
+                                  id={`batch-target-language-${entry.entryId}`}
+                                  name={`batch-target-language-${entry.entryId}`}
+                                  label="Target language"
+                                  value={selection.targetLanguage}
+                                  onChange={(value) =>
+                                    updateBatchSelection(entry.entryId, {
+                                      targetLanguage: value
+                                    })
+                                  }
+                                  placeholder="e.g. Vietnamese"
+                                />
+                                <ConsentField
+                                  id={`batch-consent-${entry.entryId}`}
+                                  name={`batch-consent-${entry.entryId}`}
+                                  checked={
+                                    usesSubtitle
+                                      ? selection.subtitleConsent
+                                      : selection.audioConsent
+                                  }
+                                  onCheckedChange={(checked) =>
+                                    updateBatchSelection(
+                                      entry.entryId,
+                                      usesSubtitle
+                                        ? { subtitleConsent: checked }
+                                        : { audioConsent: checked }
+                                    )
+                                  }
+                                >
+                                  {usesSubtitle
+                                    ? 'Send subtitle text and retrieved reference passages to 9router for translation.'
+                                    : 'Send selected audio to 9router for transcription; transcript and reference passages may be sent for translation.'}
+                                </ConsentField>
+                              </FieldGroup>
+                            )}
+                          </CardContent>
+                        </Card>
+                      )
+                    })}
+                    <div className="workflow-actions">
+                      <Button
+                        type="button"
+                        onClick={() => void reviewBatch()}
+                        disabled={!batchOutput || batchBusy}
+                      >
+                        {batchBusy ? 'Reviewing…' : 'Review readiness'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setBatch(null)
+                          setBatchOutput(null)
+                          setBatchReadiness(null)
+                        }}
+                      >
+                        Stop setup
+                      </Button>
+                    </div>
+                    {batchReadiness && (
+                      <Card className="batch-status-card" aria-live="polite">
+                        <CardHeader>
+                          <CardTitle>Readiness review</CardTitle>
+                          <CardDescription>
+                            Ineligible items will be skipped when you continue.
+                          </CardDescription>
+                        </CardHeader>
+                        <CardContent className="readiness-content">
+                          <ul>
+                            {batchReadiness.entries.map((item) => (
+                              <li key={item.entryId}>
+                                <strong>{item.displayName}</strong>
+                                <span>
+                                  {item.eligible
+                                    ? `Ready · ${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
+                                    : item.reason}
+                                </span>
+                                {item.overwriteRequired && (
+                                  <ConsentField
+                                    id={`batch-overwrite-${item.entryId}`}
+                                    name={`batch-overwrite-${item.entryId}`}
+                                    checked={overwriteApproved.includes(item.entryId)}
+                                    onCheckedChange={(checked) => {
+                                      setOverwriteApproved((current) =>
+                                        checked
+                                          ? [...current, item.entryId]
+                                          : current.filter((id) => id !== item.entryId)
+                                      )
+                                      setBatchReadiness(null)
+                                    }}
+                                  >
+                                    Replace existing output
+                                  </ConsentField>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void reviewBatch()}
+                            disabled={batchBusy}
+                          >
+                            Update readiness
+                          </Button>
+                          <div className="workflow-actions">
+                            <Button
+                              type="button"
+                              onClick={() => void startVideoBatch()}
+                              disabled={
+                                batchQueueActive ||
+                                !batchReadiness.entries.some((entry) => entry.eligible)
+                              }
+                            >
+                              Continue with ready videos
+                            </Button>
+                            {batchQueueActive && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => void stopVideoBatch()}
+                              >
+                                Stop processing
+                              </Button>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    )}
+                    {batchQueueEvents.length > 0 && (
+                      <Card className="batch-status-card" aria-live="polite">
+                        <CardHeader>
+                          <CardTitle>
+                            {batchQueueActive ? 'Processing batch' : 'Batch summary'}
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="readiness-content">
+                          {(() => {
+                            const latest = batchQueueEvents[batchQueueEvents.length - 1]
+                            return (
+                              <p>
+                                {latest.completedCount} completed · {latest.failedCount} failed ·{' '}
+                                {latest.cancelledCount} cancelled · {latest.skippedCount} skipped ·{' '}
+                                {latest.notStartedCount} not started
+                              </p>
+                            )
+                          })()}
+                          <ul>
+                            {Array.from(
+                              new Map(
+                                batchQueueEvents.map((event) => [event.entryId, event])
+                              ).values()
+                            ).map((event) => (
+                              <li key={event.entryId}>
+                                <strong>
+                                  {batch?.entries.find((entry) => entry.entryId === event.entryId)
+                                    ?.displayName ?? event.entryId}
+                                </strong>
+                                <span>
+                                  {event.phase === 'queued'
+                                    ? 'Queued'
+                                    : event.phase.replaceAll('-', ' ')}
+                                  {event.percent !== undefined ? ` · ${event.percent}%` : ''}
+                                  {event.message ? ` · ${event.message}` : ''}
+                                  {event.outputName ? ` · ${event.outputName}` : ''}
+                                </span>
+                                {event.percent !== undefined && (
+                                  <Progress
+                                    value={event.percent}
+                                    aria-label={`Progress for ${batch?.entries.find((entry) => entry.entryId === event.entryId)?.displayName ?? 'video'}`}
+                                  />
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
+              </section>
+            </TabsContent>
+            <TabsContent value="single" className="mode-content">
+              <section className="workflow-section single-section" aria-labelledby="video-heading">
+                <div className="workflow-title">
+                  <div>
+                    <h2 id="video-heading">Translate one video</h2>
+                    <p>Choose a video with subtitles or an audio track to transcribe.</p>
+                  </div>
+                  {video && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void selectVideo()}
+                      disabled={busy || batchQueueActive}
+                    >
+                      Choose another video
+                    </Button>
+                  )}
+                </div>
+                {!video && (
+                  <Empty className="workflow-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <FolderOpen aria-hidden="true" />
+                      </EmptyMedia>
+                      <EmptyTitle>No video selected</EmptyTitle>
+                      <EmptyDescription>
+                        Choose a video to select its subtitle or audio track and translation output.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button
+                        type="button"
+                        onClick={() => void selectVideo()}
+                        disabled={busy || batchQueueActive}
+                      >
+                        Choose video
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                )}
+                {video && (
+                  <div className="video-form">
+                    <p className="selected-item">{video.displayName}</p>
+                    <FieldGroup className="video-fields">
+                      {video.subtitles.some((stream) => stream.kind === 'text') ? (
+                        <>
+                          <SelectField
+                            id="single-subtitle-track"
+                            name="single-subtitle-track"
+                            label="Subtitle track"
+                            value={String(selectedStream ?? '')}
+                            options={video.subtitles.map((stream) => ({
+                              value: String(stream.index),
+                              label: `${stream.language ?? 'Unknown language'} · ${stream.title ?? stream.codec}${stream.kind !== 'text' ? ' (unsupported)' : ''}`,
+                              disabled: stream.kind !== 'text'
+                            }))}
+                            onValueChange={(value) => {
+                              setSelectedStream(Number(value))
+                              setSubtitleConsent(false)
                             }}
                           />
-                          Replace existing output
-                        </label>
+                          <TextField
+                            id="single-target-language"
+                            name="single-target-language"
+                            label="Target language"
+                            value={targetLanguage}
+                            onChange={(value) => {
+                              setTargetLanguage(value)
+                              setOutput(null)
+                            }}
+                            placeholder="e.g. Vietnamese"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void chooseOutput()}
+                            disabled={!targetLanguage.trim() || busy || batchQueueActive}
+                          >
+                            {output?.outputName ?? 'Choose output file'}
+                          </Button>
+                          {output && (
+                            <ConsentField
+                              id="single-subtitle-consent"
+                              name="single-subtitle-consent"
+                              checked={subtitleConsent}
+                              onCheckedChange={setSubtitleConsent}
+                            >
+                              Send subtitle text and any retrieved reference passages to 9router for
+                              translation. The video and audio stay on this computer.
+                            </ConsentField>
+                          )}
+                          <div className="workflow-actions">
+                            <Button
+                              type="button"
+                              onClick={() => void startTranslation()}
+                              disabled={!output || !subtitleConsent || busy || batchQueueActive}
+                            >
+                              Translate video
+                            </Button>
+                            {busy && jobId && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => void window.api.cancelTranslation(jobId)}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </>
+                      ) : video.audio.length === 0 ? (
+                        <p className="text-destructive">
+                          No supported text subtitles or audio tracks were found in this video.
+                        </p>
+                      ) : (
+                        <>
+                          <p className="text-muted-foreground">
+                            No supported text subtitle track was found. Choose the spoken audio
+                            track and language for transcription.
+                          </p>
+                          <SelectField
+                            id="single-audio-track"
+                            name="single-audio-track"
+                            label="Audio track for transcription"
+                            value={String(selectedAudioStream ?? '')}
+                            options={video.audio.map((stream) => ({
+                              value: String(stream.index),
+                              label: `${stream.language ?? 'Unknown language'} · ${stream.title ?? stream.codec}${stream.channels ? ` · ${stream.channels} channels` : ''}${stream.isDefault ? ' · default' : ''}`
+                            }))}
+                            onValueChange={(value) => {
+                              setSelectedAudioStream(Number(value))
+                              setAudioConsent(false)
+                            }}
+                          />
+                          <SelectField
+                            id="single-source-language"
+                            name="single-source-language"
+                            label="Spoken source language"
+                            value={sourceLanguage}
+                            options={sourceLanguageOptions.map((language) => ({
+                              value: language.code,
+                              label: language.name
+                            }))}
+                            onValueChange={(value) => {
+                              setSourceLanguage(value)
+                              setAudioConsent(false)
+                            }}
+                          />
+                          <TextField
+                            id="single-audio-target-language"
+                            name="single-audio-target-language"
+                            label="Target language"
+                            value={targetLanguage}
+                            onChange={(value) => {
+                              setTargetLanguage(value)
+                              setOutput(null)
+                            }}
+                            placeholder="e.g. Vietnamese"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void chooseOutput()}
+                            disabled={!targetLanguage.trim() || busy || batchQueueActive}
+                          >
+                            {output?.outputName ?? 'Choose output file'}
+                          </Button>
+                          {output && (
+                            <ConsentField
+                              id="single-audio-consent"
+                              name="single-audio-consent"
+                              checked={audioConsent}
+                              onCheckedChange={setAudioConsent}
+                            >
+                              Send audio from the selected track to 9router for transcription. The
+                              temporary audio file is deleted when transcription finishes. The
+                              transcript and any retrieved reference passages may also be sent to
+                              9router for translation; the video stays on this computer.
+                            </ConsentField>
+                          )}
+                          <div className="workflow-actions">
+                            <Button
+                              type="button"
+                              onClick={() => void startTranslation()}
+                              disabled={!output || !audioConsent || busy || batchQueueActive}
+                            >
+                              Transcribe and translate
+                            </Button>
+                            {busy && jobId && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => void window.api.cancelTranslation(jobId)}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </>
                       )}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  className="secondary-button"
-                  onClick={() => void reviewBatch()}
-                  disabled={batchBusy}
-                >
-                  Update readiness
-                </button>
-                <div className="workflow-actions">
-                  <button
-                    type="button"
-                    onClick={() => void startVideoBatch()}
-                    disabled={
-                      batchQueueActive || !batchReadiness.entries.some((entry) => entry.eligible)
-                    }
-                  >
-                    Continue with ready videos
-                  </button>
-                  {batchQueueActive && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void stopVideoBatch()}
-                    >
-                      Stop processing
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-            {batchQueueEvents.length > 0 && (
-              <div className="batch-readiness" aria-live="polite">
-                <h3>{batchQueueActive ? 'Processing batch' : 'Batch summary'}</h3>
-                {(() => {
-                  const latest = batchQueueEvents[batchQueueEvents.length - 1]
-                  return (
-                    <p>
-                      {latest.completedCount} completed · {latest.failedCount} failed ·{' '}
-                      {latest.cancelledCount} cancelled · {latest.skippedCount} skipped ·{' '}
-                      {latest.notStartedCount} not started
-                    </p>
-                  )
-                })()}
-                <ul>
-                  {Array.from(
-                    new Map(batchQueueEvents.map((event) => [event.entryId, event])).values()
-                  ).map((event) => (
-                    <li key={event.entryId}>
-                      <strong>
-                        {batch?.entries.find((entry) => entry.entryId === event.entryId)
-                          ?.displayName ?? event.entryId}
-                      </strong>
-                      <span>
-                        {event.phase === 'queued' ? 'Queued' : event.phase.replaceAll('-', ' ')}
-                        {event.percent !== undefined ? ` · ${event.percent}%` : ''}
-                        {event.message ? ` · ${event.message}` : ''}
-                        {event.outputName ? ` · ${event.outputName}` : ''}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-      <section className="video-workflow" aria-labelledby="video-heading">
-        <div className="workflow-title">
-          <div>
-            <h2 id="video-heading">Translate one video</h2>
-            <p>Choose a video with subtitles or an audio track to transcribe.</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void selectVideo()}
-            disabled={busy || batchQueueActive}
-          >
-            {video ? 'Choose another video' : 'Choose video'}
-          </button>
-        </div>
-        {video && (
-          <div className="video-form">
-            <p className="selected-video">{video.displayName}</p>
-            {video.subtitles.some((stream) => stream.kind === 'text') ? (
-              <>
-                <label>
-                  Subtitle track
-                  <select
-                    value={selectedStream ?? ''}
-                    onChange={(event) => {
-                      setSelectedStream(Number(event.target.value))
-                      setSubtitleConsent(false)
-                    }}
-                  >
-                    {video.subtitles.map((stream) => (
-                      <option
-                        key={stream.index}
-                        value={stream.index}
-                        disabled={stream.kind !== 'text'}
-                      >
-                        {stream.language ?? 'Unknown language'} · {stream.title ?? stream.codec}
-                        {stream.kind !== 'text' ? ' (unsupported)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Target language
-                  <input
-                    value={targetLanguage}
-                    onChange={(event) => {
-                      setTargetLanguage(event.target.value)
-                      setOutput(null)
-                    }}
-                    placeholder="e.g. Vietnamese"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void chooseOutput()}
-                  disabled={!targetLanguage.trim() || busy || batchQueueActive}
-                >
-                  {output?.outputName ?? 'Choose output file'}
-                </button>
-                {output && (
-                  <label className="privacy-consent">
-                    <input
-                      type="checkbox"
-                      checked={subtitleConsent}
-                      onChange={(event) => setSubtitleConsent(event.target.checked)}
-                    />
-                    Send subtitle text and any retrieved reference passages to 9router for
-                    translation. The video and audio stay on this computer.
-                  </label>
+                    </FieldGroup>
+                  </div>
                 )}
-                <div className="workflow-actions">
-                  <button
-                    type="button"
-                    onClick={() => void startTranslation()}
-                    disabled={!output || !subtitleConsent || busy || batchQueueActive}
-                  >
-                    Translate video
-                  </button>
-                  {busy && jobId && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void window.api.cancelTranslation(jobId)}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : video.audio.length === 0 ? (
-              <p className="workflow-error">
-                No supported text subtitles or audio tracks were found in this video.
-              </p>
-            ) : (
-              <>
-                <p className="workflow-hint">
-                  No supported text subtitle track was found. Choose the spoken audio track and
-                  language for transcription.
-                </p>
-                <label>
-                  Audio track for transcription
-                  <select
-                    value={selectedAudioStream ?? ''}
-                    onChange={(event) => {
-                      setSelectedAudioStream(Number(event.target.value))
-                      setAudioConsent(false)
-                    }}
-                  >
-                    {video.audio.map((stream) => (
-                      <option key={stream.index} value={stream.index}>
-                        {stream.language ?? 'Unknown language'} · {stream.title ?? stream.codec}
-                        {stream.channels ? ` · ${stream.channels} channels` : ''}
-                        {stream.isDefault ? ' · default' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Spoken source language
-                  <select
-                    value={sourceLanguage}
-                    onChange={(event) => {
-                      setSourceLanguage(event.target.value)
-                      setAudioConsent(false)
-                    }}
-                  >
-                    {sourceLanguageOptions.map((language) => (
-                      <option key={language.code} value={language.code}>
-                        {language.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Target language
-                  <input
-                    value={targetLanguage}
-                    onChange={(event) => {
-                      setTargetLanguage(event.target.value)
-                      setOutput(null)
-                    }}
-                    placeholder="e.g. Vietnamese"
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void chooseOutput()}
-                  disabled={!targetLanguage.trim() || busy || batchQueueActive}
-                >
-                  {output?.outputName ?? 'Choose output file'}
-                </button>
-                {output && (
-                  <label className="privacy-consent">
-                    <input
-                      type="checkbox"
-                      checked={audioConsent}
-                      onChange={(event) => setAudioConsent(event.target.checked)}
-                    />
-                    Send audio from the selected track to 9router for transcription. The temporary
-                    audio file is deleted when transcription finishes. The transcript and any
-                    retrieved reference passages may also be sent to 9router for translation; the
-                    video stays on this computer.
-                  </label>
+                {job && (
+                  <Card className="job-status-card" role="status" aria-live="polite">
+                    <CardContent className="job-status-content">
+                      <Badge variant={job.phase === 'failed' ? 'destructive' : 'secondary'}>
+                        {job.phase.replaceAll('-', ' ')}
+                      </Badge>
+                      <p>
+                        {job.phase === 'completed'
+                          ? `Completed: ${job.outputName}`
+                          : `Status: ${job.phase.replaceAll('-', ' ')}${job.percent !== undefined ? ` (${job.percent}%)` : ''}`}
+                      </p>
+                      {job.percent !== undefined && (
+                        <Progress value={job.percent} aria-label="Translation progress" />
+                      )}
+                    </CardContent>
+                  </Card>
                 )}
-                <div className="workflow-actions">
-                  <button
+                {job?.phase === 'completed' && (
+                  <Button
                     type="button"
-                    onClick={() => void startTranslation()}
-                    disabled={!output || !audioConsent || busy || batchQueueActive}
+                    variant="outline"
+                    onClick={() => void window.api.openOutput(job.jobId)}
                   >
-                    Transcribe and translate
-                  </button>
-                  {busy && jobId && (
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void window.api.cancelTranslation(jobId)}
-                    >
-                      Cancel
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
+                    Reveal output
+                  </Button>
+                )}
+                {workflowError && (
+                  <p className="text-destructive" role="alert">
+                    {workflowError}
+                  </p>
+                )}
+              </section>
+            </TabsContent>
+          </Tabs>
+        </div>
+      </TabsContent>
+      <TabsContent value="knowledge" className="app-content">
+        <div className="tab-page">
+          <div className="tab-heading">
+            <h1>Knowledge library</h1>
+            <p>Manage reference material used to guide translations.</p>
           </div>
-        )}
-        {job && (
-          <p className="job-status">
-            {job.phase === 'completed'
-              ? `Completed: ${job.outputName}`
-              : `Status: ${job.phase.replaceAll('-', ' ')}${job.percent ? ` (${job.percent}%)` : ''}`}
-          </p>
-        )}
-        {job?.phase === 'completed' && (
-          <button type="button" onClick={() => void window.api.openOutput(job.jobId)}>
-            Reveal output
-          </button>
-        )}
-        {workflowError && (
-          <p className="workflow-error" role="alert">
-            {workflowError}
-          </p>
-        )}
-      </section>
-      <section className="reference-library" aria-labelledby="reference-library-heading">
-        <div className="workflow-title">
-          <div>
-            <h2 id="reference-library-heading">Reference library</h2>
-            <p>Index terminology and style references for better translations.</p>
-          </div>
-          <span className="library-count">{knowledgeSources.length} indexed</span>
-        </div>
-        <div
-          className={`knowledge-dropzone${dropActive ? ' active' : ''}`}
-          onDragOver={(event) => {
-            event.preventDefault()
-            setDropActive(true)
-          }}
-          onDragLeave={() => setDropActive(false)}
-          onDrop={(event) => {
-            event.preventDefault()
-            setDropActive(false)
-            void ingestKnowledgeFiles(event.dataTransfer.files)
-          }}
-        >
-          <p>Drop reference files here</p>
-          <span>TXT, Markdown, text-based PDF, or DOCX · 25 MiB per file · 10 files per batch</span>
-          <input
-            ref={fileInputRef}
-            className="knowledge-file-input"
-            type="file"
-            accept=".txt,.md,.pdf,.docx"
-            multiple
-            onChange={(event) => void ingestKnowledgeFiles(event.currentTarget.files ?? [])}
-          />
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={knowledgeBusy}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            Choose reference files
-          </button>
-        </div>
-        <div className="knowledge-disclosure">
-          <p>
-            Extracted text is sent to 9router for graph extraction and embeddings. Derived chunks,
-            facts, and vectors are stored in Qdrant until you delete the indexed source. Original
-            files are temporary and removed after indexing.
-          </p>
-          <label className="privacy-consent">
-            <input
-              type="checkbox"
-              checked={knowledgeConsent}
-              disabled={knowledgeBusy}
-              onChange={(event) => setKnowledgeConsent(event.target.checked)}
-            />
-            I understand how reference files are processed and stored.
-          </label>
-        </div>
-        {knowledgeBusy && (
-          <p className="job-status" role="status">
-            {knowledgeJobId
-              ? 'Reference indexing is queued or running.'
-              : 'Updating the reference library…'}
-            {knowledgeJobId && (
-              <button
-                type="button"
-                className="secondary-button knowledge-cancel"
-                onClick={() => void window.api.cancelKnowledgeIngestion(knowledgeJobId)}
-              >
-                Cancel indexing
-              </button>
-            )}
-          </p>
-        )}
-        {knowledgeEvents.length > 0 && (
-          <ul className="knowledge-event-list" aria-live="polite">
-            {knowledgeEvents.map((event, index) => (
-              <li key={`${event.jobId}-${index}`}>
-                <strong>{event.fileName}</strong>
-                <span>{event.phase.replaceAll('-', ' ')}</span>
-                {event.chunkCount !== undefined && <span>{event.chunkCount} chunks</span>}
-                {event.factCount !== undefined && <span>{event.factCount} facts</span>}
-                {event.message && <span>{event.message}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="knowledge-source-heading">
-          <h3>Indexed sources</h3>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => void refreshKnowledgeSources()}
-            disabled={knowledgeLoading || knowledgeBusy}
-          >
-            {knowledgeLoading ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-        {knowledgeSources.length === 0 ? (
-          <p className="workflow-hint">
-            {knowledgeLoading ? 'Loading sources…' : 'No indexed sources yet.'}
-          </p>
-        ) : (
-          <ul className="knowledge-source-list">
-            {knowledgeSources.map((source) => (
-              <li key={source.sourceId}>
-                <div>
-                  <strong>{source.displayName}</strong>
+          <div className="knowledge-layout">
+            <Card className="knowledge-upload-card">
+              <CardHeader>
+                <CardTitle>Add references</CardTitle>
+                <CardDescription>
+                  Upload terminology and style references for future translations.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="knowledge-upload-content">
+                <div
+                  className={`reference-dropzone${dropActive ? ' active' : ''}`}
+                  onDragOver={(event) => {
+                    event.preventDefault()
+                    setDropActive(true)
+                  }}
+                  onDragLeave={() => setDropActive(false)}
+                  onDrop={(event) => {
+                    event.preventDefault()
+                    setDropActive(false)
+                    void ingestKnowledgeFiles(event.dataTransfer.files)
+                  }}
+                >
+                  <Upload aria-hidden="true" />
+                  <p>Drop reference files here</p>
                   <span>
-                    {source.chunkCount} chunks · {source.factCount} graph facts
+                    TXT, Markdown, text-based PDF, or DOCX · 25 MiB per file · 10 files per batch
                   </span>
+                  <Input
+                    ref={fileInputRef}
+                    className="hidden"
+                    type="file"
+                    name="reference-files"
+                    aria-label="Reference files"
+                    accept=".txt,.md,.pdf,.docx"
+                    multiple
+                    onChange={(event) => void ingestKnowledgeFiles(event.currentTarget.files ?? [])}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={knowledgeBusy}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Choose reference files
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  className="secondary-button"
+                <Alert role="note">
+                  <ShieldCheck aria-hidden="true" />
+                  <AlertTitle>How reference files are used</AlertTitle>
+                  <AlertDescription>
+                    Extracted text is sent to 9router for graph extraction and embeddings. Derived
+                    chunks, facts, and vectors are stored in Qdrant until you delete the indexed
+                    source. Original files are temporary and removed after indexing.
+                  </AlertDescription>
+                </Alert>
+                <ConsentField
+                  id="knowledge-consent"
+                  name="knowledge-consent"
+                  checked={knowledgeConsent}
                   disabled={knowledgeBusy}
-                  onClick={() => void deleteKnowledgeSource(source)}
+                  onCheckedChange={setKnowledgeConsent}
                 >
-                  Delete
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {knowledgeError && (
-          <p className="workflow-error" role="alert">
-            {knowledgeError}
-          </p>
-        )}
-      </section>
-    </main>
+                  I understand how reference files are processed and stored.
+                </ConsentField>
+                {knowledgeBusy && (
+                  <div className="knowledge-job-status" role="status" aria-live="polite">
+                    <Spinner aria-hidden="true" />
+                    <span>
+                      {knowledgeJobId
+                        ? 'Reference indexing is queued or running.'
+                        : 'Updating the reference library…'}
+                    </span>
+                    {knowledgeJobId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => void window.api.cancelKnowledgeIngestion(knowledgeJobId)}
+                      >
+                        Cancel indexing
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {knowledgeEvents.length > 0 && (
+                  <ItemGroup className="knowledge-job-events" aria-live="polite">
+                    {knowledgeEvents.map((event, index) => (
+                      <Item
+                        key={`${event.jobId}-${index}`}
+                        variant="muted"
+                        size="sm"
+                        role="listitem"
+                      >
+                        <ItemContent>
+                          <ItemTitle>{event.fileName}</ItemTitle>
+                          <ItemDescription>
+                            {event.phase.replaceAll('-', ' ')}
+                            {event.chunkCount !== undefined ? ` · ${event.chunkCount} chunks` : ''}
+                            {event.factCount !== undefined ? ` · ${event.factCount} facts` : ''}
+                            {event.message ? ` · ${event.message}` : ''}
+                          </ItemDescription>
+                        </ItemContent>
+                      </Item>
+                    ))}
+                  </ItemGroup>
+                )}
+                {knowledgeError && (
+                  <Alert variant="destructive">
+                    <AlertTitle>Reference library error</AlertTitle>
+                    <AlertDescription>{knowledgeError}</AlertDescription>
+                  </Alert>
+                )}
+              </CardContent>
+            </Card>
+            <Card className="knowledge-source-card">
+              <CardHeader className="knowledge-source-header">
+                <div>
+                  <CardTitle>Indexed sources</CardTitle>
+                  <CardDescription>Sources available to the translation workflow.</CardDescription>
+                </div>
+                <div className="knowledge-source-actions">
+                  <Badge variant="secondary">{knowledgeSources.length} indexed</Badge>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void refreshKnowledgeSources()}
+                    disabled={knowledgeLoading || knowledgeBusy}
+                  >
+                    <RefreshCw data-icon="inline-start" />
+                    {knowledgeLoading ? 'Refreshing…' : 'Refresh'}
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {knowledgeLoading && knowledgeSources.length === 0 ? (
+                  <div className="knowledge-loading" role="status">
+                    <Spinner aria-hidden="true" />
+                    <span>Loading sources…</span>
+                  </div>
+                ) : knowledgeSources.length === 0 ? (
+                  <Empty className="knowledge-empty">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <BookOpen aria-hidden="true" />
+                      </EmptyMedia>
+                      <EmptyTitle>No indexed sources yet</EmptyTitle>
+                      <EmptyDescription>Add reference files to see them here.</EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <ItemGroup className="knowledge-sources">
+                    {knowledgeSources.map((source) => (
+                      <Item key={source.sourceId} variant="outline" role="listitem">
+                        <ItemContent className="min-w-0">
+                          <ItemTitle className="max-w-full break-words">
+                            {source.displayName}
+                          </ItemTitle>
+                          <ItemDescription>
+                            {source.chunkCount} chunks · {source.factCount} graph facts
+                          </ItemDescription>
+                        </ItemContent>
+                        <ItemActions>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={knowledgeBusy}
+                            onClick={() => void deleteKnowledgeSource(source)}
+                          >
+                            <Trash2 data-icon="inline-start" />
+                            Delete
+                          </Button>
+                        </ItemActions>
+                      </Item>
+                    ))}
+                  </ItemGroup>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </TabsContent>
+    </Tabs>
   )
 }
 

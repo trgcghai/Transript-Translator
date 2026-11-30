@@ -525,10 +525,10 @@ ipcMain.handle('knowledge:cancel', async (event, jobId: unknown) => {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 760,
-    minWidth: 700,
-    minHeight: 620,
+    width: 1200,
+    height: 860,
+    minWidth: 900,
+    minHeight: 680,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
