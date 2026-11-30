@@ -119,8 +119,8 @@
 - [x] **Step 3: Run `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `git diff --check`**; confirm all commands exit 0.
 - [ ] **Step 4: Manually verify in `pnpm dev`** using a folder containing subtitle, audio-only, invalid, and output-collision cases; verify readiness choices and sequential stop behavior.
 - [x] **Step 5: Review `git status --short`** for generated output, temp media, credentials, and unintended changes.
-- [ ] **Step 6: Commit** as `feat: add sequential folder video processing`.
+- [x] **Step 6: Commit** as `feat: add sequential folder video processing`.
 
 ## Handoff Notes
 
-Automated verification passed: 148 tests, typecheck, lint, production build, and `git diff --check`. Manual `pnpm dev` UI verification remains pending because the Computer Use bridge returned no app/window inventory; `note.md` reflects this and Stage 4 is not marked verified. Tasks 2 and 3 share the main IPC, renderer, and batch manager changes and were recorded in feature commit `c393c9b`.
+Automated verification passed: 148 tests, typecheck, lint, production build, and `git diff --check`. Manual `pnpm dev` UI verification remains pending because the Computer Use bridge returned no app/window inventory; `note.md` reflects this and Stage 4 is not marked verified. Tasks 2 and 3 share the main IPC, renderer, and batch manager changes and were recorded in feature commit `c393c9b`. Fresh review found no Critical or Important issues; one Minor test improvement is deferred.
