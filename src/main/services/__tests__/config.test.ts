@@ -35,4 +35,26 @@ describe('loadServiceConfig', () => {
     expect(result.config.ninerouterSttModel).toBeUndefined()
     expect(result.issues.ninerouter).toBeUndefined()
   })
+
+  it('loads the embedding model separately from chat models and collection name', () => {
+    vi.stubEnv('NINEROUTER_MODEL', 'translation-model')
+    vi.stubEnv('NINEROUTER_STT_MODEL', 'transcription-model')
+    vi.stubEnv('NINEROUTER_EMBEDDING_MODEL', 'embedding-model')
+    vi.stubEnv('QDRANT_COLLECTION', 'reference-library')
+
+    const result = loadServiceConfig(false, '', 'F:/nonexistent-config-folder')
+
+    expect(result.config.ninerouterModel).toBe('translation-model')
+    expect(result.config.ninerouterSttModel).toBe('transcription-model')
+    expect(result.config.ninerouterEmbeddingModel).toBe('embedding-model')
+    expect(result.config.qdrantCollection).toBe('reference-library')
+  })
+
+  it('defaults the knowledge collection name', () => {
+    vi.stubEnv('QDRANT_COLLECTION', '')
+
+    const result = loadServiceConfig(false, '', 'F:/nonexistent-config-folder')
+
+    expect(result.config.qdrantCollection).toBe('transcript_translator_knowledge_v1')
+  })
 })

@@ -9,7 +9,9 @@ export interface ServiceConfig {
   ninerouterApiKey?: string
   ninerouterModel?: string
   ninerouterSttModel?: string
+  ninerouterEmbeddingModel?: string
   ninerouterModelsPath?: string
+  qdrantCollection: string
 }
 
 export interface ServiceConfigResult {
@@ -46,7 +48,9 @@ export function loadServiceConfig(
     ninerouterApiKey: process.env.NINEROUTER_API_KEY?.trim() || undefined,
     ninerouterModel: process.env.NINEROUTER_MODEL?.trim() || undefined,
     ninerouterSttModel: process.env.NINEROUTER_STT_MODEL?.trim() || undefined,
-    ninerouterModelsPath: process.env.NINEROUTER_MODELS_PATH?.trim() || '/v1/models'
+    ninerouterEmbeddingModel: process.env.NINEROUTER_EMBEDDING_MODEL?.trim() || undefined,
+    ninerouterModelsPath: process.env.NINEROUTER_MODELS_PATH?.trim() || '/v1/models',
+    qdrantCollection: process.env.QDRANT_COLLECTION?.trim() || 'transcript_translator_knowledge_v1'
   }
   const issues: ServiceConfigResult['issues'] = {}
 
