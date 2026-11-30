@@ -1,6 +1,6 @@
 # Transcript Translator
 
-Ứng dụng desktop Electron xử lý từng video. Video gốc luôn ở trên máy người dùng; ứng dụng tạo một file MKV mới tại đường dẫn đầu ra đã chọn. Ứng dụng không lưu thư viện media, không lưu transcript lâu dài và không dùng object storage.
+Ứng dụng desktop Electron xử lý từng video. Video gốc luôn ở trên máy người dùng; ứng dụng tạo một file MKV mới tại đường dẫn đầu ra đã chọn. Ứng dụng không lưu thư viện media, không lưu transcript video lâu dài và không dùng object storage.
 
 ## Yêu cầu
 
@@ -27,24 +27,36 @@ Trên PowerShell, tạo file cấu hình bằng `Copy-Item .env.example .env`. �
 
 FFmpeg và FFprobe chạy trên máy người dùng. File âm thanh và SRT trung gian chỉ nằm trong thư mục tạm của job và được xóa khi xử lý xong. Video gốc không bị sửa. Ứng dụng tạo file đầu ra staging cạnh đích; chỉ thay thế file đã tồn tại sau khi người dùng xác nhận.
 
-Hiện tại ứng dụng xử lý một file mỗi lượt. Chưa có xử lý hàng loạt, RAG, lưu transcript lâu dài hoặc object storage. PostgreSQL và Qdrant hiện được kiểm tra qua nút **Check connections**; luồng dịch video chưa ghi hoặc truy xuất dữ liệu từ hai dịch vụ này.
+## Thư viện tham chiếu và RAG
+
+Khu vực **Reference library** nhận tối đa 10 file mỗi lượt, mỗi file tối đa 25 MiB và tổng lượt tối đa 100 MiB. Hỗ trợ TXT, Markdown, PDF có văn bản và DOCX; PDF scan/OCR chưa được hỗ trợ. File gốc chỉ được giữ trong thư mục tạm khi lập chỉ mục và bị xóa sau khi hoàn tất, lỗi hoặc hủy.
+
+Trước khi tải lên, ứng dụng hiển thị và yêu cầu xác nhận rằng văn bản trích xuất sẽ được gửi tới 9router để trích xuất quan hệ, tạo embedding và được dùng làm ngữ cảnh dịch. Qdrant là nơi lưu duy nhất cho nguồn đã lập chỉ mục, các đoạn văn bản, graph facts, vector và metadata nguồn. Dữ liệu đã lập chỉ mục tồn tại đến khi người dùng xóa nguồn trong thư viện. Tải lại đúng nội dung sẽ được nhận diện là trùng; cùng tên nhưng nội dung khác được lưu như nguồn mới.
+
+Trong mỗi nhóm tối đa 40 cue phụ đề, ứng dụng truy xuất tối đa 4 đoạn văn bản và 4 graph facts từ Qdrant, trong ngân sách 6.000 ký tự. Cue và các đoạn tham chiếu được gửi tới 9router cho bản dịch. Xác nhận riêng cho phụ đề hoặc âm thanh vẫn được yêu cầu trong luồng video. Dịch không dùng tham chiếu khi thư viện trống; lỗi Qdrant khi thư viện có dữ liệu sẽ làm job dịch thất bại thay vì âm thầm bỏ RAG.
+
+Hiện tại ứng dụng xử lý một video mỗi lượt; xử lý hàng loạt video thuộc Stage 4. PostgreSQL không lưu dữ liệu thư viện tham chiếu. Không có object storage; Qdrant là kho bền vững duy nhất cho dữ liệu suy ra từ các file tham chiếu.
 
 ## Cấu hình môi trường
 
 Ứng dụng đọc `.env` từ thư mục gốc khi phát triển và từ thư mục chứa file thực thi khi đóng gói. Không commit thông tin xác thực thật.
 
-| Biến                     | Mục đích                                                       |
-| ------------------------ | -------------------------------------------------------------- |
-| `DATABASE_URL`           | Kết nối PostgreSQL để kiểm tra trạng thái dịch vụ              |
-| `QDRANT_URL`             | HTTP(S) endpoint Qdrant để kiểm tra trạng thái dịch vụ         |
-| `QDRANT_API_KEY`         | API key Qdrant nếu instance yêu cầu                            |
-| `NINEROUTER_BASE_URL`    | Base URL 9router, kết thúc bằng `/v1`                          |
-| `NINEROUTER_API_KEY`     | API key 9router                                                |
-| `NINEROUTER_MODEL`       | Model dịch các cue phụ đề                                      |
-| `NINEROUTER_STT_MODEL`   | Model nhận dạng lời nói, chỉ cần khi xử lý video bằng âm thanh |
-| `NINEROUTER_MODELS_PATH` | Đường dẫn kiểm tra model; mặc định `/v1/models`                |
+| Biến                         | Mục đích                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| `DATABASE_URL`               | Kết nối PostgreSQL để kiểm tra trạng thái dịch vụ; Stage 3 không lưu dữ liệu |
+| `QDRANT_URL`                 | HTTP(S) endpoint Qdrant cho thư viện tham chiếu và kiểm tra kết nối          |
+| `QDRANT_API_KEY`             | API key Qdrant nếu instance yêu cầu                                          |
+| `QDRANT_COLLECTION`          | Collection tham chiếu; mặc định `transcript_translator_knowledge_v1`         |
+| `NINEROUTER_BASE_URL`        | Base URL 9router, kết thúc bằng `/v1`                                        |
+| `NINEROUTER_API_KEY`         | API key 9router                                                              |
+| `NINEROUTER_MODEL`           | Model dịch cue và trích xuất graph facts                                     |
+| `NINEROUTER_EMBEDDING_MODEL` | Model embedding cho thư viện; cần cho lập chỉ mục và RAG                     |
+| `NINEROUTER_STT_MODEL`       | Model nhận dạng lời nói, chỉ cần khi xử lý video bằng âm thanh               |
+| `NINEROUTER_MODELS_PATH`     | Đường dẫn kiểm tra model; mặc định `/v1/models`                              |
 
 Luồng dịch phụ đề vẫn chạy khi chưa cấu hình `NINEROUTER_STT_MODEL`. Luồng nhận dạng âm thanh yêu cầu biến này; ứng dụng báo lỗi cấu hình nếu thiếu.
+
+Để lập chỉ mục hoặc dùng RAG, cần `QDRANT_URL`, `NINEROUTER_BASE_URL`, `NINEROUTER_API_KEY` và `NINEROUTER_EMBEDDING_MODEL`; graph extraction cần thêm `NINEROUTER_MODEL`. Nếu đổi embedding model, hãy đặt một `QDRANT_COLLECTION` mới và tải lại nguồn. Ứng dụng không tự xóa, di chuyển hoặc ghi đè collection hiện có.
 
 ## Lệnh phát triển
 
