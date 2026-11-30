@@ -160,6 +160,14 @@ describe('KnowledgeStore collection and source operations', () => {
     })
   })
 
+  it('treatsMissingCollectionAsNoDuplicateSource', async () => {
+    const client = makeClient({ scroll: vi.fn().mockRejectedValue({ status: 404 }) })
+
+    await expect(
+      new KnowledgeStore(config, client, makeEmbeddings()).findSourceByHash('hash-s1')
+    ).resolves.toBeUndefined()
+  })
+
   it('createsStableUuidPointIds', () => {
     const first = knowledgePointId('source-1', 'chunk', 'chunk-3')
 

@@ -341,7 +341,8 @@ export class KnowledgeStore {
         with_payload: true,
         with_vector: false
       })
-    } catch {
+    } catch (error) {
+      if (isMissingCollection(error)) return { points: [], next_page_offset: null }
       throw qdrantOperationError()
     }
   }
