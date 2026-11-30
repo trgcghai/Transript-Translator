@@ -3,6 +3,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import { QdrantVectorStore } from '@langchain/qdrant'
 import type { QdrantClient, Schemas } from '@qdrant/js-client-rest'
 import type { ServiceConfig } from '../services/config'
+import type { KnowledgeSource } from '../../shared/knowledge-types'
 import type { KnowledgeFact, KnowledgeEntityType, KnowledgePredicate } from './types'
 
 interface KnowledgeSourcePayload {
@@ -46,16 +47,6 @@ export interface KnowledgePoint {
   vector: number[]
   content: string
   payload: KnowledgePointPayload
-}
-
-export interface KnowledgeSource {
-  sourceId: string
-  displayName: string
-  contentHash: string
-  indexedAt: string
-  chunkCount: number
-  factCount: number
-  embeddingModel: string
 }
 
 export interface KnowledgeResult {
@@ -142,7 +133,7 @@ export class KnowledgeStore {
   constructor(
     private readonly config: ServiceConfig,
     private readonly client: QdrantClient,
-    private readonly embeddings: EmbeddingsInterface
+    private readonly embeddings?: EmbeddingsInterface
   ) {}
 
   private get collection(): string {
@@ -257,8 +248,14 @@ export class KnowledgeStore {
 
     const storedModel = (info as Schemas['CollectionInfo'] & { metadata?: Record<string, unknown> })
       .metadata?.embeddingModel
+    if (!this.config.ninerouterEmbeddingModel) {
+      throw new Error('NINEROUTER_EMBEDDING_MODEL is required for knowledge search')
+    }
     if (typeof storedModel === 'string' && storedModel !== this.config.ninerouterEmbeddingModel) {
       throw new Error('Configured Qdrant collection uses a different embedding model')
+    }
+    if (!this.embeddings) {
+      throw new Error('NINEROUTER_EMBEDDING_MODEL is required for knowledge search')
     }
     try {
       const sources = await this.readSources()

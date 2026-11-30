@@ -30,6 +30,7 @@ interface KnowledgeIngestionDependencies {
   embeddingModel: string
   onEvent: (event: KnowledgeJobEvent) => void
   tempRoot?: string
+  withLibraryLock?: <T>(operation: () => Promise<T>) => Promise<T>
 }
 
 interface ActiveJob {
@@ -92,7 +93,10 @@ export class KnowledgeIngestionManager {
 
     const jobId = randomUUID()
     const controller = new AbortController()
-    const promise = this.run(jobId, files, controller.signal).finally(() => this.jobs.delete(jobId))
+    const operation = () => this.run(jobId, files, controller.signal)
+    const promise = (
+      this.dependencies.withLibraryLock ? this.dependencies.withLibraryLock(operation) : operation()
+    ).finally(() => this.jobs.delete(jobId))
     this.jobs.set(jobId, { controller, promise })
     return { jobId }
   }
@@ -102,6 +106,10 @@ export class KnowledgeIngestionManager {
     if (!job) return
     job.controller.abort()
     await job.promise
+  }
+
+  async cancelAll(): Promise<void> {
+    await Promise.all(Array.from(this.jobs.keys(), (jobId) => this.cancel(jobId)))
   }
 
   private async run(jobId: string, files: KnowledgeUpload[], signal: AbortSignal): Promise<void> {

@@ -534,6 +534,50 @@ describe('VideoJobManager', () => {
     expect(transcribeAudio).not.toHaveBeenCalled()
   })
 
+  it('holds the knowledge library lock around translation', async () => {
+    const root = await tempRoot()
+    const events: VideoJobEvent[] = []
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => (resolveFinished = resolve))
+    let lockHeld = false
+    const manager = new VideoJobManager(
+      (event) => {
+        events.push(event)
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extract: async (_video, _index, path) =>
+          writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
+        translate: async (cues) => {
+          expect(lockHeld).toBe(true)
+          return cues.map((cue) => ({ ...cue, text: 'Bonjour' }))
+        },
+        withKnowledgeLock: async (operation) => {
+          lockHeld = true
+          try {
+            return await operation()
+          } finally {
+            lockHeld = false
+          }
+        },
+        runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
+      }
+    )
+
+    await manager.start({
+      videoPath: 'input.mkv',
+      sourceSubtitleCodecs: ['ass'],
+      source: { kind: 'subtitle', streamIndex: 3 },
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(events.at(-1)?.phase).toBe('completed')
+    expect(lockHeld).toBe(false)
+  })
+
   it('rejects an output hard link to the source', async () => {
     const root = await tempRoot()
     const source = join(root, 'source.mkv')

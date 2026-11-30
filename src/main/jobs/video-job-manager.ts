@@ -74,6 +74,7 @@ interface VideoJobDependencies {
   transcribeAudio?: TranscribeAudio
   translate?: Translate
   runProcess?: RunProcess
+  withKnowledgeLock?: <T>(operation: () => Promise<T>) => Promise<T>
 }
 
 async function defaultRunProcess(
@@ -228,6 +229,7 @@ export class VideoJobManager {
   private readonly transcribeAudio: TranscribeAudio
   private readonly translate: Translate
   private readonly runProcess: RunProcess
+  private readonly withKnowledgeLock: VideoJobDependencies['withKnowledgeLock']
 
   constructor(
     private readonly emit: (event: VideoJobEvent) => void,
@@ -239,6 +241,7 @@ export class VideoJobManager {
     this.transcribeAudio = dependencies.transcribeAudio ?? transcribeAudio
     this.translate = dependencies.translate ?? translateCues
     this.runProcess = dependencies.runProcess ?? defaultRunProcess
+    this.withKnowledgeLock = dependencies.withKnowledgeLock
   }
 
   async start(input: VideoJobInput): Promise<{ jobId: string }> {
@@ -321,7 +324,10 @@ export class VideoJobManager {
       }
       if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
       this.emit({ jobId, phase: 'translating', percent: 45 })
-      const translatedCues = await this.translate(sourceCues, input.targetLanguage, signal)
+      const translate = () => this.translate(sourceCues, input.targetLanguage, signal)
+      const translatedCues = this.withKnowledgeLock
+        ? await this.withKnowledgeLock(translate)
+        : await translate()
       signal.throwIfAborted()
       await writeFile(translatedPath, serializeSrt(translatedCues), 'utf8')
 

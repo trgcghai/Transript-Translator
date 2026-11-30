@@ -8,7 +8,9 @@ import {
   findAudioStream,
   findSupportedSubtitle,
   getVideoSourceMode,
-  validateOutputRequest
+  validateOutputRequest,
+  validateKnowledgeUploads,
+  validateKnowledgeSourceDelete
 } from '../authorize'
 
 describe('IPC authorization', () => {
@@ -53,6 +55,43 @@ describe('IPC authorization', () => {
 
   it('does not start when the output dialog is cancelled', () => {
     expect(canStartWithOutput(true, false, false)).toBe(false)
+  })
+})
+
+describe('knowledge library IPC authorization', () => {
+  it('rejectsRendererFilePaths', () => {
+    expect(() =>
+      validateKnowledgeUploads([
+        { fileName: '../private/glossary.txt', bytes: new Uint8Array([1]) }
+      ])
+    ).toThrow('File paths are not accepted')
+  })
+
+  it('rejectsUnsupportedUploadTypes', () => {
+    expect(() =>
+      validateKnowledgeUploads([{ fileName: 'video.mp4', bytes: new Uint8Array([1]) }])
+    ).toThrow('Unsupported reference file type')
+  })
+
+  it('rejectsOversizedUploadPayload', () => {
+    expect(() =>
+      validateKnowledgeUploads([
+        { fileName: 'large.txt', bytes: new Uint8Array(25 * 1024 * 1024 + 1) }
+      ])
+    ).toThrow('25 MiB')
+  })
+
+  it('rejectsMalformedUploadBytes', () => {
+    expect(() =>
+      validateKnowledgeUploads([{ fileName: 'glossary.txt', bytes: [1, 2, 3] }])
+    ).toThrow('Malformed reference file')
+  })
+
+  it('deletesOnlyKnownSourceIds', () => {
+    expect(() => validateKnowledgeSourceDelete('source-a', ['source-a'])).not.toThrow()
+    expect(() => validateKnowledgeSourceDelete('source-b', ['source-a'])).toThrow(
+      'Unknown knowledge source'
+    )
   })
 })
 

@@ -5,6 +5,66 @@ import type {
   VideoSourceSelection
 } from '../../shared/video-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
+import type { KnowledgeUpload } from '../../shared/knowledge-types'
+
+const knowledgeFileExtensions = new Set(['.txt', '.md', '.pdf', '.docx'])
+const maxKnowledgeFileBytes = 25 * 1024 * 1024
+const maxKnowledgeBatchBytes = 100 * 1024 * 1024
+
+function hasControlCharacters(value: string): boolean {
+  return Array.from(value).some((character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127
+  })
+}
+
+export function validateKnowledgeUploads(input: unknown): asserts input is KnowledgeUpload[] {
+  if (!Array.isArray(input) || input.length === 0 || input.length > 10) {
+    throw new Error('Select between 1 and 10 reference files.')
+  }
+  let totalBytes = 0
+  for (const candidate of input) {
+    if (
+      !candidate ||
+      typeof candidate !== 'object' ||
+      !('fileName' in candidate) ||
+      typeof candidate.fileName !== 'string' ||
+      !('bytes' in candidate) ||
+      !(candidate.bytes instanceof Uint8Array) ||
+      candidate.bytes.byteLength === 0
+    ) {
+      throw new Error('Malformed reference file upload.')
+    }
+    if (
+      candidate.fileName.includes('/') ||
+      candidate.fileName.includes('\\') ||
+      candidate.fileName.includes(':')
+    ) {
+      throw new Error('File paths are not accepted. Send the file name and bytes only.')
+    }
+    const fileName = candidate.fileName.trim()
+    if (!fileName || hasControlCharacters(fileName)) {
+      throw new Error('Malformed reference file name.')
+    }
+    const extension = fileName.slice(fileName.lastIndexOf('.')).toLowerCase()
+    if (!knowledgeFileExtensions.has(extension)) throw new Error('Unsupported reference file type.')
+    if (candidate.bytes.byteLength > maxKnowledgeFileBytes) {
+      throw new Error('Reference files must be 25 MiB or smaller.')
+    }
+    totalBytes += candidate.bytes.byteLength
+  }
+  if (totalBytes > maxKnowledgeBatchBytes)
+    throw new Error('Reference uploads exceed the 100 MiB batch limit.')
+}
+
+export function validateKnowledgeSourceDelete(
+  sourceId: unknown,
+  knownSourceIds: readonly string[]
+): asserts sourceId is string {
+  if (typeof sourceId !== 'string' || !knownSourceIds.includes(sourceId)) {
+    throw new Error('Unknown knowledge source.')
+  }
+}
 
 export interface ChooseOutputInput {
   sessionId: string

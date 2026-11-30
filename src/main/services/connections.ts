@@ -39,6 +39,10 @@ export class ConnectionManager {
     await this.postgresPool?.end()
   }
 
+  getQdrantClient(): QdrantClient | undefined {
+    return this.qdrantClient
+  }
+
   private async check(service: ConnectionService): Promise<ConnectionStatus> {
     const issue = this.result.issues[service]
     if (issue) {

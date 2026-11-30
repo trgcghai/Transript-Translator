@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ConnectionService, ConnectionStatus } from '../../shared/connection-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
+import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
 import type {
   VideoJobEvent,
   VideoSessionSummary,
@@ -32,8 +33,34 @@ function App(): React.JSX.Element {
   const [audioConsent, setAudioConsent] = useState(false)
   const [workflowError, setWorkflowError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [knowledgeSources, setKnowledgeSources] = useState<KnowledgeSource[]>([])
+  const [knowledgeEvents, setKnowledgeEvents] = useState<KnowledgeJobEvent[]>([])
+  const [knowledgeJobId, setKnowledgeJobId] = useState<string | null>(null)
+  const [knowledgeLoading, setKnowledgeLoading] = useState(false)
+  const [knowledgeBusy, setKnowledgeBusy] = useState(false)
+  const [knowledgeConsent, setKnowledgeConsent] = useState(false)
+  const [knowledgeError, setKnowledgeError] = useState('')
+  const [dropActive, setDropActive] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const activeKnowledgeJobId = useRef<string | null>(null)
+  const expectedKnowledgeFiles = useRef(0)
+  const eventsByKnowledgeJob = useRef(new Map<string, KnowledgeJobEvent[]>())
   const jobIdRef = useRef<string | null>(null)
   const lastEvents = useRef(new Map<string, VideoJobEvent>())
+
+  const refreshKnowledgeSources = useCallback(async (): Promise<void> => {
+    setKnowledgeLoading(true)
+    try {
+      setKnowledgeSources(await window.api.listKnowledgeSources())
+      setKnowledgeError('')
+    } catch (error) {
+      setKnowledgeError(
+        error instanceof Error ? error.message : 'Could not load the reference library.'
+      )
+    } finally {
+      setKnowledgeLoading(false)
+    }
+  }, [])
 
   useEffect(
     () =>
@@ -50,6 +77,87 @@ function App(): React.JSX.Element {
       }),
     []
   )
+
+  useEffect(() => {
+    void Promise.resolve().then(refreshKnowledgeSources)
+    return window.api.onKnowledgeJobEvent((event) => {
+      const events = eventsByKnowledgeJob.current.get(event.jobId) ?? []
+      events.push(event)
+      eventsByKnowledgeJob.current.set(event.jobId, events)
+      if (event.jobId !== activeKnowledgeJobId.current) return
+      setKnowledgeEvents([...events])
+      if (['completed', 'duplicate', 'failed', 'cancelled'].includes(event.phase)) {
+        const terminalCount = events.filter((item) =>
+          ['completed', 'duplicate', 'failed', 'cancelled'].includes(item.phase)
+        ).length
+        if (terminalCount >= expectedKnowledgeFiles.current) {
+          setKnowledgeBusy(false)
+          activeKnowledgeJobId.current = null
+          setKnowledgeJobId(null)
+          void refreshKnowledgeSources()
+        }
+      }
+    })
+  }, [refreshKnowledgeSources])
+
+  async function ingestKnowledgeFiles(files: FileList | File[]): Promise<void> {
+    const selected = Array.from(files)
+    if (selected.length === 0) return
+    if (!knowledgeConsent) {
+      setKnowledgeError('Confirm the reference-library data disclosure before uploading.')
+      return
+    }
+    setKnowledgeBusy(true)
+    setKnowledgeError('')
+    setKnowledgeEvents([])
+    expectedKnowledgeFiles.current = selected.length
+    try {
+      const uploads = await Promise.all(
+        selected.map(async (file) => ({
+          fileName: file.name,
+          bytes: new Uint8Array(await file.arrayBuffer())
+        }))
+      )
+      const started = await window.api.ingestKnowledgeFiles(uploads)
+      activeKnowledgeJobId.current = started.jobId
+      setKnowledgeJobId(started.jobId)
+      const queuedEvents = eventsByKnowledgeJob.current.get(started.jobId) ?? []
+      setKnowledgeEvents([...queuedEvents])
+      const terminalCount = queuedEvents.filter((event) =>
+        ['completed', 'duplicate', 'failed', 'cancelled'].includes(event.phase)
+      ).length
+      if (terminalCount >= expectedKnowledgeFiles.current) {
+        setKnowledgeBusy(false)
+        activeKnowledgeJobId.current = null
+        setKnowledgeJobId(null)
+        void refreshKnowledgeSources()
+      }
+    } catch (error) {
+      setKnowledgeBusy(false)
+      setKnowledgeError(
+        error instanceof Error ? error.message : 'Could not upload reference files.'
+      )
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  async function deleteKnowledgeSource(source: KnowledgeSource): Promise<void> {
+    if (!window.confirm(`Delete “${source.displayName}” and its indexed knowledge from Qdrant?`))
+      return
+    setKnowledgeBusy(true)
+    setKnowledgeError('')
+    try {
+      await window.api.deleteKnowledgeSource(source.sourceId)
+      await refreshKnowledgeSources()
+    } catch (error) {
+      setKnowledgeError(
+        error instanceof Error ? error.message : 'Could not delete this reference source.'
+      )
+    } finally {
+      setKnowledgeBusy(false)
+    }
+  }
 
   async function checkConnections(): Promise<void> {
     setChecking(true)
@@ -225,8 +333,8 @@ function App(): React.JSX.Element {
                       checked={subtitleConsent}
                       onChange={(event) => setSubtitleConsent(event.target.checked)}
                     />
-                    Send subtitle text to 9router for translation. The video and audio stay on this
-                    computer.
+                    Send subtitle text and any retrieved reference passages to 9router for
+                    translation. The video and audio stay on this computer.
                   </label>
                 )}
                 <div className="workflow-actions">
@@ -317,9 +425,10 @@ function App(): React.JSX.Element {
                       checked={audioConsent}
                       onChange={(event) => setAudioConsent(event.target.checked)}
                     />
-                    Send audio from the selected track to 9router for transcription. A temporary
-                    audio file is deleted when transcription finishes; the video stays on this
-                    computer.
+                    Send audio from the selected track to 9router for transcription. The temporary
+                    audio file is deleted when transcription finishes. The transcript and any
+                    retrieved reference passages may also be sent to 9router for translation; the
+                    video stays on this computer.
                   </label>
                 )}
                 <div className="workflow-actions">
@@ -359,6 +468,134 @@ function App(): React.JSX.Element {
         {workflowError && (
           <p className="workflow-error" role="alert">
             {workflowError}
+          </p>
+        )}
+      </section>
+      <section className="reference-library" aria-labelledby="reference-library-heading">
+        <div className="workflow-title">
+          <div>
+            <h2 id="reference-library-heading">Reference library</h2>
+            <p>Index terminology and style references for better translations.</p>
+          </div>
+          <span className="library-count">{knowledgeSources.length} indexed</span>
+        </div>
+        <div
+          className={`knowledge-dropzone${dropActive ? ' active' : ''}`}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDropActive(true)
+          }}
+          onDragLeave={() => setDropActive(false)}
+          onDrop={(event) => {
+            event.preventDefault()
+            setDropActive(false)
+            void ingestKnowledgeFiles(event.dataTransfer.files)
+          }}
+        >
+          <p>Drop reference files here</p>
+          <span>TXT, Markdown, text-based PDF, or DOCX · 25 MiB per file · 10 files per batch</span>
+          <input
+            ref={fileInputRef}
+            className="knowledge-file-input"
+            type="file"
+            accept=".txt,.md,.pdf,.docx"
+            multiple
+            onChange={(event) => void ingestKnowledgeFiles(event.currentTarget.files ?? [])}
+          />
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={knowledgeBusy}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            Choose reference files
+          </button>
+        </div>
+        <div className="knowledge-disclosure">
+          <p>
+            Extracted text is sent to 9router for graph extraction and embeddings. Derived chunks,
+            facts, and vectors are stored in Qdrant until you delete the indexed source. Original
+            files are temporary and removed after indexing.
+          </p>
+          <label className="privacy-consent">
+            <input
+              type="checkbox"
+              checked={knowledgeConsent}
+              disabled={knowledgeBusy}
+              onChange={(event) => setKnowledgeConsent(event.target.checked)}
+            />
+            I understand how reference files are processed and stored.
+          </label>
+        </div>
+        {knowledgeBusy && (
+          <p className="job-status" role="status">
+            {knowledgeJobId
+              ? 'Reference indexing is queued or running.'
+              : 'Updating the reference library…'}
+            {knowledgeJobId && (
+              <button
+                type="button"
+                className="secondary-button knowledge-cancel"
+                onClick={() => void window.api.cancelKnowledgeIngestion(knowledgeJobId)}
+              >
+                Cancel indexing
+              </button>
+            )}
+          </p>
+        )}
+        {knowledgeEvents.length > 0 && (
+          <ul className="knowledge-event-list" aria-live="polite">
+            {knowledgeEvents.map((event, index) => (
+              <li key={`${event.jobId}-${index}`}>
+                <strong>{event.fileName}</strong>
+                <span>{event.phase.replaceAll('-', ' ')}</span>
+                {event.chunkCount !== undefined && <span>{event.chunkCount} chunks</span>}
+                {event.factCount !== undefined && <span>{event.factCount} facts</span>}
+                {event.message && <span>{event.message}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="knowledge-source-heading">
+          <h3>Indexed sources</h3>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void refreshKnowledgeSources()}
+            disabled={knowledgeLoading || knowledgeBusy}
+          >
+            {knowledgeLoading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+        {knowledgeSources.length === 0 ? (
+          <p className="workflow-hint">
+            {knowledgeLoading ? 'Loading sources…' : 'No indexed sources yet.'}
+          </p>
+        ) : (
+          <ul className="knowledge-source-list">
+            {knowledgeSources.map((source) => (
+              <li key={source.sourceId}>
+                <div>
+                  <strong>{source.displayName}</strong>
+                  <span>
+                    {source.chunkCount} chunks · {source.factCount} graph facts
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={knowledgeBusy}
+                  onClick={() => void deleteKnowledgeSource(source)}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {knowledgeError && (
+          <p className="workflow-error" role="alert">
+            {knowledgeError}
           </p>
         )}
       </section>

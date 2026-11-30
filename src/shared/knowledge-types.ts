@@ -3,6 +3,16 @@ export interface KnowledgeUpload {
   bytes: Uint8Array
 }
 
+export interface KnowledgeSource {
+  sourceId: string
+  displayName: string
+  contentHash: string
+  indexedAt: string
+  chunkCount: number
+  factCount: number
+  embeddingModel: string
+}
+
 export type KnowledgeJobPhase =
   | 'validating'
   | 'extracting'

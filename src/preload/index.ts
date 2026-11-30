@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
+import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
 
 contextBridge.exposeInMainWorld('api', {
   checkConnections: () => ipcRenderer.invoke('connections:check'),
@@ -16,5 +17,15 @@ contextBridge.exposeInMainWorld('api', {
     ) => callback(payload)
     ipcRenderer.on('video:job-event', listener)
     return () => ipcRenderer.removeListener('video:job-event', listener)
+  },
+  ingestKnowledgeFiles: (files: KnowledgeUpload[]) => ipcRenderer.invoke('knowledge:ingest', files),
+  listKnowledgeSources: () => ipcRenderer.invoke('knowledge:list'),
+  deleteKnowledgeSource: (sourceId: string) => ipcRenderer.invoke('knowledge:delete', sourceId),
+  cancelKnowledgeIngestion: (jobId: string) => ipcRenderer.invoke('knowledge:cancel', jobId),
+  onKnowledgeJobEvent: (callback: (event: KnowledgeJobEvent) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: KnowledgeJobEvent) =>
+      callback(payload)
+    ipcRenderer.on('knowledge:job-event', listener)
+    return () => ipcRenderer.removeListener('knowledge:job-event', listener)
   }
 })
