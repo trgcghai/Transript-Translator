@@ -3,7 +3,7 @@ import { join, basename, resolve } from 'path'
 import { randomUUID } from 'crypto'
 import { access, readdir } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import { loadServiceConfig } from './services/config'
+import { normalizeConnectionSettings } from './services/config'
 import type { ServiceConfig } from './services/config'
 import { ConnectionManager } from './services/connections'
 import { checkMediaTools } from './media/tools'
@@ -36,6 +36,7 @@ import type {
 } from '../shared/video-types'
 import type { VideoSourceSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent } from '../shared/knowledge-types'
+import { emptyConnectionSettings } from '../shared/connection-types'
 import icon from '../../resources/icon.png?asset'
 
 interface StoredVideo {
@@ -554,7 +555,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  const configResult = loadServiceConfig(app.isPackaged, app.getPath('exe'), process.cwd())
+  const configResult = normalizeConnectionSettings(emptyConnectionSettings)
   serviceConfig = configResult.config
   connectionManager = new ConnectionManager(configResult)
   knowledgeLibraryCoordinator = new KnowledgeLibraryCoordinator()

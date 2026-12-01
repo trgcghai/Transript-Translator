@@ -1,5 +1,4 @@
-import { config as loadDotenv } from 'dotenv'
-import { dirname, join } from 'path'
+import type { ConnectionSettings, ConnectionService } from '../../shared/connection-types'
 
 export interface ServiceConfig {
   databaseUrl?: string
@@ -16,8 +15,7 @@ export interface ServiceConfig {
 
 export interface ServiceConfigResult {
   config: ServiceConfig
-  issues: Partial<Record<'postgres' | 'qdrant' | 'ninerouter', 'missing' | 'invalid'>>
-  envPath: string
+  issues: Partial<Record<ConnectionService, 'missing' | 'invalid'>>
 }
 
 function isUrl(value: string | undefined, protocols: string[]): value is string {
@@ -29,28 +27,26 @@ function isUrl(value: string | undefined, protocols: string[]): value is string 
   }
 }
 
-export function loadServiceConfig(
-  isPackaged: boolean,
-  appPath: string,
-  cwd: string
-): ServiceConfigResult {
-  const envPath = join(isPackaged ? dirname(appPath) : cwd, '.env')
-  loadDotenv({ path: envPath })
+function optionalValue(value: string): string | undefined {
+  return value.trim() || undefined
+}
 
-  const databaseUrl = process.env.DATABASE_URL?.trim()
-  const qdrantUrl = process.env.QDRANT_URL?.trim()
-  const ninerouterBaseUrl = process.env.NINEROUTER_BASE_URL?.trim()
+export function normalizeConnectionSettings(settings: ConnectionSettings): ServiceConfigResult {
+  const databaseUrl = optionalValue(settings.databaseUrl)
+  const qdrantUrl = optionalValue(settings.qdrantUrl)
+  const ninerouterBaseUrl = optionalValue(settings.ninerouterBaseUrl)
   const config: ServiceConfig = {
     databaseUrl,
     qdrantUrl,
-    qdrantApiKey: process.env.QDRANT_API_KEY?.trim() || undefined,
+    qdrantApiKey: optionalValue(settings.qdrantApiKey),
     ninerouterBaseUrl,
-    ninerouterApiKey: process.env.NINEROUTER_API_KEY?.trim() || undefined,
-    ninerouterModel: process.env.NINEROUTER_MODEL?.trim() || undefined,
-    ninerouterSttModel: process.env.NINEROUTER_STT_MODEL?.trim() || undefined,
-    ninerouterEmbeddingModel: process.env.NINEROUTER_EMBEDDING_MODEL?.trim() || undefined,
-    ninerouterModelsPath: process.env.NINEROUTER_MODELS_PATH?.trim() || '/v1/models',
-    qdrantCollection: process.env.QDRANT_COLLECTION?.trim() || 'transcript_translator_knowledge_v1'
+    ninerouterApiKey: optionalValue(settings.ninerouterApiKey),
+    ninerouterModel: optionalValue(settings.ninerouterModel),
+    ninerouterSttModel: optionalValue(settings.ninerouterSttModel),
+    ninerouterEmbeddingModel: optionalValue(settings.ninerouterEmbeddingModel),
+    ninerouterModelsPath: optionalValue(settings.ninerouterModelsPath) || '/v1/models',
+    qdrantCollection:
+      optionalValue(settings.qdrantCollection) || 'transcript_translator_knowledge_v1'
   }
   const issues: ServiceConfigResult['issues'] = {}
 
@@ -63,5 +59,5 @@ export function loadServiceConfig(
   if (!ninerouterBaseUrl || !config.ninerouterApiKey) issues.ninerouter = 'missing'
   else if (!isUrl(ninerouterBaseUrl, ['http:', 'https:'])) issues.ninerouter = 'invalid'
 
-  return { config, issues, envPath }
+  return { config, issues }
 }
