@@ -9,7 +9,7 @@ export default defineConfig({
   },
   test: {
     include: ['src/**/*.test.ts'],
-    pool: 'threads',
+    pool: 'forks',
     maxWorkers: 1
   }
 })
