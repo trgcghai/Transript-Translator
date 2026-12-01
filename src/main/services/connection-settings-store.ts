@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises'
 import { randomUUID } from 'crypto'
 import { join } from 'path'
-import { emptyConnectionSettings } from '../../shared/connection-types'
+import { connectionSettingNames, emptyConnectionSettings } from '../../shared/connection-types'
 import type { ConnectionSettings } from '../../shared/connection-types'
 
 export interface SafeStoragePort {
@@ -10,23 +10,10 @@ export interface SafeStoragePort {
   decryptString(value: Buffer): string
 }
 
-const settingNames: (keyof ConnectionSettings)[] = [
-  'databaseUrl',
-  'qdrantUrl',
-  'qdrantApiKey',
-  'qdrantCollection',
-  'ninerouterBaseUrl',
-  'ninerouterApiKey',
-  'ninerouterModel',
-  'ninerouterSttModel',
-  'ninerouterEmbeddingModel',
-  'ninerouterModelsPath'
-]
-
 function isConnectionSettings(value: unknown): value is ConnectionSettings {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
-  return settingNames.every((name) => typeof record[name] === 'string')
+  return connectionSettingNames.every((name) => typeof record[name] === 'string')
 }
 
 function isFileNotFound(error: unknown): boolean {

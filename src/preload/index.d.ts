@@ -1,4 +1,8 @@
-import type { ConnectionStatus } from '../shared/connection-types'
+import type {
+  ConnectionService,
+  ConnectionSettings,
+  ConnectionStatus
+} from '../shared/connection-types'
 import type { VideoJobEvent, VideoSessionSummary, VideoStartRequest } from '../shared/video-types'
 import type {
   BatchInspection,
@@ -12,6 +16,13 @@ declare global {
   interface Window {
     api: {
       checkConnections: () => Promise<ConnectionStatus[]>
+      getConnectionSettings: () => Promise<ConnectionSettings>
+      saveConnectionSettings: (settings: ConnectionSettings) => Promise<void>
+      checkConnection: (
+        service: ConnectionService,
+        settings: ConnectionSettings
+      ) => Promise<ConnectionStatus>
+      checkAllConnections: (settings: ConnectionSettings) => Promise<ConnectionStatus[]>
       selectVideo: () => Promise<VideoSessionSummary | null>
       chooseVideoFolder: () => Promise<BatchInspection | null>
       chooseBatchOutputDirectory: (

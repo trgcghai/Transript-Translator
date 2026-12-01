@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, safeStorage } from 'electron'
 import { join, basename, resolve } from 'path'
 import { randomUUID } from 'crypto'
 import { access, readdir } from 'fs/promises'
@@ -6,6 +6,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { normalizeConnectionSettings } from './services/config'
 import type { ServiceConfig } from './services/config'
 import { ConnectionManager } from './services/connections'
+import { ConnectionSettingsStore } from './services/connection-settings-store'
 import { checkMediaTools } from './media/tools'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
@@ -36,8 +37,8 @@ import type {
 } from '../shared/video-types'
 import type { VideoSourceSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent } from '../shared/knowledge-types'
-import { emptyConnectionSettings } from '../shared/connection-types'
-import type { ConnectionSettings } from '../shared/connection-types'
+import { connectionSettingNames, emptyConnectionSettings } from '../shared/connection-types'
+import type { ConnectionService, ConnectionSettings } from '../shared/connection-types'
 import icon from '../../resources/icon.png?asset'
 
 interface StoredVideo {
@@ -56,7 +57,9 @@ interface StoredOutput {
 
 let connectionManager: ConnectionManager | undefined
 let serviceConfig: ServiceConfig | undefined
-const connectionSettings: ConnectionSettings = emptyConnectionSettings
+let connectionSettings: ConnectionSettings = { ...emptyConnectionSettings }
+let connectionSettingsStore: ConnectionSettingsStore | undefined
+let connectionSettingsLoadError: string | undefined
 let videoJobManager: VideoJobManager | undefined
 let batchVideoManager: BatchVideoManager | undefined
 let processingAdmission: 'single' | 'batch' | undefined
@@ -86,6 +89,38 @@ function authorize(event: Electron.IpcMainInvokeEvent): void {
   assertMainFrame(event.senderFrame, mainWindow?.webContents.mainFrame)
 }
 
+function validateConnectionSettings(value: unknown): asserts value is ConnectionSettings {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Invalid connection settings.')
+  }
+  const record = value as Record<string, unknown>
+  if (!connectionSettingNames.every((name) => typeof record[name] === 'string')) {
+    throw new Error('Invalid connection settings.')
+  }
+}
+
+function isConnectionService(value: unknown): value is ConnectionService {
+  return value === 'postgres' || value === 'qdrant' || value === 'ninerouter'
+}
+
+function requireConnectionSettingsStore(): ConnectionSettingsStore {
+  if (connectionSettingsLoadError) throw new Error(connectionSettingsLoadError)
+  if (!connectionSettingsStore) throw new Error('Connection settings are not ready.')
+  return connectionSettingsStore
+}
+
+async function applyConnectionSettings(settings: ConnectionSettings): Promise<void> {
+  const nextConfig = normalizeConnectionSettings(settings)
+  const nextManager = new ConnectionManager(nextConfig)
+  const previousManager = connectionManager
+  connectionSettings = settings
+  serviceConfig = nextConfig.config
+  connectionManager = nextManager
+  knowledgeStore = undefined
+  knowledgeIngestionManager = undefined
+  await previousManager?.close()
+}
+
 function requireKnowledgeCoordinator(): KnowledgeLibraryCoordinator {
   if (!knowledgeLibraryCoordinator) throw new Error('Reference library is unavailable.')
   return knowledgeLibraryCoordinator
@@ -93,7 +128,7 @@ function requireKnowledgeCoordinator(): KnowledgeLibraryCoordinator {
 
 function requireKnowledgeStore(): KnowledgeStore {
   if (!serviceConfig || !connectionManager?.getQdrantClient()) {
-    throw new Error('Configure QDRANT_URL and restart the app to use the reference library.')
+    throw new Error('Configure Qdrant in Connections to use the reference library.')
   }
   if (!knowledgeStore) {
     const embeddings =
@@ -115,7 +150,9 @@ function requireKnowledgeIngestionManager(): KnowledgeIngestionManager {
   if (knowledgeIngestionManager) return knowledgeIngestionManager
   if (!serviceConfig) throw new Error('Reference library is unavailable.')
   if (!serviceConfig.ninerouterEmbeddingModel) {
-    throw new Error('Configure NINEROUTER_EMBEDDING_MODEL to index reference files.')
+    throw new Error(
+      'Configure the 9router embedding model in Connections to index reference files.'
+    )
   }
   const coordinator = requireKnowledgeCoordinator()
   const embeddings = createEmbeddingModel(serviceConfig)
@@ -134,7 +171,35 @@ function requireKnowledgeIngestionManager(): KnowledgeIngestionManager {
 
 ipcMain.handle('connections:check', async (event) => {
   authorize(event)
-  return connectionManager?.checkAll() ?? []
+  return connectionManager?.checkAll(connectionSettings) ?? []
+})
+
+ipcMain.handle('connections:get-settings', (event) => {
+  authorize(event)
+  requireConnectionSettingsStore()
+  return connectionSettings
+})
+
+ipcMain.handle('connections:save-settings', async (event, settings: unknown) => {
+  authorize(event)
+  validateConnectionSettings(settings)
+  await requireConnectionSettingsStore().save(settings)
+  await applyConnectionSettings(settings)
+})
+
+ipcMain.handle('connections:check-one', async (event, service: unknown, settings: unknown) => {
+  authorize(event)
+  if (!isConnectionService(service)) throw new Error('Invalid connection service.')
+  validateConnectionSettings(settings)
+  if (!connectionManager) throw new Error('Connection checks are not ready.')
+  return connectionManager.check(service, settings)
+})
+
+ipcMain.handle('connections:check-all', async (event, settings: unknown) => {
+  authorize(event)
+  validateConnectionSettings(settings)
+  if (!connectionManager) throw new Error('Connection checks are not ready.')
+  return connectionManager.checkAll(settings)
 })
 
 ipcMain.handle('video:select', async (event): Promise<VideoSessionSummary | null> => {
@@ -556,10 +621,16 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
-  const configResult = normalizeConnectionSettings(emptyConnectionSettings)
-  serviceConfig = configResult.config
-  connectionManager = new ConnectionManager(configResult)
+app.whenReady().then(async () => {
+  connectionSettingsStore = new ConnectionSettingsStore(app.getPath('userData'), safeStorage)
+  try {
+    connectionSettings = await connectionSettingsStore.load()
+  } catch {
+    connectionSettingsLoadError =
+      'Saved connection settings could not be opened. Existing settings were left untouched.'
+    connectionSettings = { ...emptyConnectionSettings }
+  }
+  await applyConnectionSettings(connectionSettings)
   knowledgeLibraryCoordinator = new KnowledgeLibraryCoordinator()
   videoJobManager = new VideoJobManager(
     (jobEvent) => {
@@ -574,9 +645,10 @@ app.whenReady().then(() => {
     },
     {
       getConnectionSettings: () => connectionSettings,
-      retrieveKnowledge: connectionManager.getQdrantClient()
-        ? createKnowledgeRetriever(requireKnowledgeStore())
-        : undefined,
+      retrieveKnowledge: async (query, signal) => {
+        if (!connectionManager?.getQdrantClient()) return []
+        return createKnowledgeRetriever(requireKnowledgeStore())(query, signal)
+      },
       withKnowledgeLock: (operation) => requireKnowledgeCoordinator().runExclusive(operation)
     }
   )

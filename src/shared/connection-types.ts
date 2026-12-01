@@ -11,6 +11,19 @@ export interface ConnectionSettings {
   ninerouterModelsPath: string
 }
 
+export const connectionSettingNames: (keyof ConnectionSettings)[] = [
+  'databaseUrl',
+  'qdrantUrl',
+  'qdrantApiKey',
+  'qdrantCollection',
+  'ninerouterBaseUrl',
+  'ninerouterApiKey',
+  'ninerouterModel',
+  'ninerouterSttModel',
+  'ninerouterEmbeddingModel',
+  'ninerouterModelsPath'
+]
+
 export const emptyConnectionSettings: ConnectionSettings = {
   databaseUrl: '',
   qdrantUrl: '',

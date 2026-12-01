@@ -1,16 +1,61 @@
 import { QdrantClient } from '@qdrant/js-client-rest'
 import { Pool } from 'pg'
-import type { ConnectionService, ConnectionStatus } from '../../shared/connection-types'
+import type {
+  ConnectionSettings,
+  ConnectionService,
+  ConnectionStatus
+} from '../../shared/connection-types'
+import { normalizeConnectionSettings } from './config'
 import type { ServiceConfigResult } from './config'
 
 const services: ConnectionService[] = ['postgres', 'qdrant', 'ninerouter']
 const timeoutMs = 8000
 
+interface CheckPool {
+  query(statement: string): Promise<unknown>
+  end(): Promise<void>
+}
+
+interface CheckQdrantClient {
+  getCollections(): Promise<unknown>
+}
+
+export interface ConnectionCheckDependencies {
+  createPostgresPool(connectionString: string): CheckPool
+  createQdrantClient(url: string, apiKey?: string): CheckQdrantClient
+  fetch: typeof fetch
+}
+
+function createQdrantClient(url: string, apiKey?: string): QdrantClient {
+  const qdrantEndpoint = new URL(url)
+  return new QdrantClient({
+    url: qdrantEndpoint.origin,
+    prefix: qdrantEndpoint.pathname === '/' ? undefined : qdrantEndpoint.pathname,
+    apiKey,
+    timeout: timeoutMs,
+    checkCompatibility: false
+  })
+}
+
+const defaultCheckDependencies: ConnectionCheckDependencies = {
+  createPostgresPool: (connectionString) =>
+    new Pool({
+      connectionString,
+      connectionTimeoutMillis: timeoutMs,
+      query_timeout: timeoutMs
+    }),
+  createQdrantClient,
+  fetch: (input, init) => fetch(input, init)
+}
+
 export class ConnectionManager {
   private readonly postgresPool: Pool | undefined
   private readonly qdrantClient: QdrantClient | undefined
 
-  constructor(private readonly result: ServiceConfigResult) {
+  constructor(
+    result: ServiceConfigResult,
+    private readonly checkDependencies: ConnectionCheckDependencies = defaultCheckDependencies
+  ) {
     const { config, issues } = result
     if (!issues.postgres && config.databaseUrl) {
       this.postgresPool = new Pool({
@@ -20,19 +65,12 @@ export class ConnectionManager {
       })
     }
     if (!issues.qdrant && config.qdrantUrl) {
-      const qdrantEndpoint = new URL(config.qdrantUrl)
-      this.qdrantClient = new QdrantClient({
-        url: qdrantEndpoint.origin,
-        prefix: qdrantEndpoint.pathname === '/' ? undefined : qdrantEndpoint.pathname,
-        apiKey: config.qdrantApiKey,
-        timeout: timeoutMs,
-        checkCompatibility: false
-      })
+      this.qdrantClient = createQdrantClient(config.qdrantUrl, config.qdrantApiKey)
     }
   }
 
-  async checkAll(): Promise<ConnectionStatus[]> {
-    return Promise.all(services.map((service) => this.check(service)))
+  async checkAll(settings: ConnectionSettings): Promise<ConnectionStatus[]> {
+    return Promise.all(services.map((service) => this.check(service, settings)))
   }
 
   async close(): Promise<void> {
@@ -43,8 +81,9 @@ export class ConnectionManager {
     return this.qdrantClient
   }
 
-  private async check(service: ConnectionService): Promise<ConnectionStatus> {
-    const issue = this.result.issues[service]
+  async check(service: ConnectionService, settings: ConnectionSettings): Promise<ConnectionStatus> {
+    const { config, issues } = normalizeConnectionSettings(settings)
+    const issue = issues[service]
     if (issue) {
       return {
         service,
@@ -55,16 +94,24 @@ export class ConnectionManager {
 
     try {
       if (service === 'postgres') {
-        await this.postgresPool!.query('SELECT 1')
+        const pool = this.checkDependencies.createPostgresPool(config.databaseUrl!)
+        try {
+          await pool.query('SELECT 1')
+        } finally {
+          await pool.end()
+        }
       } else if (service === 'qdrant') {
-        await this.qdrantClient!.getCollections()
+        const client = this.checkDependencies.createQdrantClient(
+          config.qdrantUrl!,
+          config.qdrantApiKey
+        )
+        await client.getCollections()
       } else {
-        const config = this.result.config
-        const base = config.ninerouterBaseUrl!.replace(/\/$/, '')
+        const base = config.ninerouterBaseUrl!.replace(/\/+$/, '')
         const path = config.ninerouterModelsPath!.startsWith('/')
           ? config.ninerouterModelsPath!
           : `/${config.ninerouterModelsPath}`
-        const response = await fetch(new URL(path, base), {
+        const response = await this.checkDependencies.fetch(new URL(path, base), {
           headers: { Authorization: `Bearer ${config.ninerouterApiKey}` },
           signal: AbortSignal.timeout(timeoutMs)
         })

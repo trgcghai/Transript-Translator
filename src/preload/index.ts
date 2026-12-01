@@ -2,9 +2,18 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
 import type { BatchInspection, BatchJobEvent, BatchVideoSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
+import type { ConnectionService, ConnectionSettings } from '../shared/connection-types'
 
 contextBridge.exposeInMainWorld('api', {
   checkConnections: () => ipcRenderer.invoke('connections:check'),
+  getConnectionSettings: (): Promise<ConnectionSettings> =>
+    ipcRenderer.invoke('connections:get-settings'),
+  saveConnectionSettings: (settings: ConnectionSettings): Promise<void> =>
+    ipcRenderer.invoke('connections:save-settings', settings),
+  checkConnection: (service: ConnectionService, settings: ConnectionSettings) =>
+    ipcRenderer.invoke('connections:check-one', service, settings),
+  checkAllConnections: (settings: ConnectionSettings) =>
+    ipcRenderer.invoke('connections:check-all', settings),
   selectVideo: () => ipcRenderer.invoke('video:select'),
   chooseVideoFolder: (): Promise<BatchInspection | null> =>
     ipcRenderer.invoke('video:choose-folder'),
