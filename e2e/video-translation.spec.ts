@@ -73,6 +73,30 @@ test('serves deterministic translations from loopback', async () => {
   }
 })
 
+test('serves deterministic transcriptions from loopback', async () => {
+  const mock = await startMock9router()
+  try {
+    const form = new FormData()
+    form.set('model', 'e2e-stt-model')
+    form.set('language', 'ja')
+    form.set('response_format', 'srt')
+    form.set('file', new Blob(['fake audio'], { type: 'audio/mpeg' }), 'audio.mp3')
+    const response = await fetch(`${mock.baseUrl}/audio/transcriptions`, {
+      method: 'POST',
+      body: form
+    })
+
+    expect(response.ok).toBe(true)
+    expect(await response.text()).toContain('こんにちは')
+    expect(mock.transcriptionRequests).toEqual([
+      { model: 'e2e-stt-model', language: 'ja', responseFormat: 'srt', hasAudioFile: true }
+    ])
+    expect(mock.chatRequests).toEqual([])
+  } finally {
+    await mock.close()
+  }
+})
+
 test('translates an embedded subtitle and writes it to a new video', async () => {
   const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-run-'))
   let app: ElectronApplication | undefined
