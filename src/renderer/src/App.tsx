@@ -47,6 +47,7 @@ import {
 } from '@renderer/components/ui/item'
 import { Progress } from '@renderer/components/ui/progress'
 import { Spinner } from '@renderer/components/ui/spinner'
+import { cn } from 'cn'
 import {
   Select,
   SelectContent,
@@ -597,42 +598,46 @@ function App(): React.JSX.Element {
                   </Empty>
                 )}
                 {batch && (
-                  <div className="batch-setup">
-                    <p className="selected-item">
+                  <div className="grid min-w-0 gap-4">
+                    <p className="font-medium">
                       {batch.entries.length} supported video{batch.entries.length === 1 ? '' : 's'}{' '}
                       found
                     </p>
-                    {batch.message && <p className="text-muted-foreground">{batch.message}</p>}
+                    {batch.message && (
+                      <p className="break-words text-sm text-muted-foreground">{batch.message}</p>
+                    )}
                     <Button
                       type="button"
                       variant="outline"
+                      className="max-w-full justify-start whitespace-normal text-left"
                       onClick={() => void chooseBatchOutput()}
                     >
                       {batchOutput?.outputDirectoryName ?? 'Choose output folder'}
                     </Button>
-                    {batch.entries.map((entry) => {
-                      const selection = batchSelections.find(
-                        (item) => item.entryId === entry.entryId
-                      )
-                      const usesSubtitle = Boolean(
-                        entry.inspection?.subtitles.some((item) => item.kind === 'text')
-                      )
-                      return (
-                        <Card className="batch-entry-card" key={entry.entryId}>
-                          <CardHeader>
-                            <CardTitle className="break-words">{entry.displayName}</CardTitle>
-                          </CardHeader>
-                          <CardContent className="batch-video-content">
+                    <div className="divide-y overflow-hidden rounded-lg border">
+                      {batch.entries.map((entry) => {
+                        const selection = batchSelections.find(
+                          (item) => item.entryId === entry.entryId
+                        )
+                        const usesSubtitle = Boolean(
+                          entry.inspection?.subtitles.some((item) => item.kind === 'text')
+                        )
+                        return (
+                          <div
+                            className="grid min-w-0 gap-4 p-4 xl:grid-cols-3"
+                            key={entry.entryId}
+                          >
+                            <h3 className="break-words font-medium">{entry.displayName}</h3>
                             {!entry.inspection ? (
-                              <p className="text-destructive">
+                              <p className="break-words text-sm text-destructive xl:col-span-2">
                                 {entry.issue ?? 'Inspection failed.'}
                               </p>
                             ) : !selection ? (
-                              <p className="text-destructive">
+                              <p className="break-words text-sm text-destructive xl:col-span-2">
                                 No supported text subtitle or audio track is available.
                               </p>
                             ) : (
-                              <FieldGroup>
+                              <FieldGroup className="grid min-w-0 gap-4 md:grid-cols-2 xl:col-span-2">
                                 <SelectField
                                   id={`batch-track-${entry.entryId}`}
                                   name={`batch-track-${entry.entryId}`}
@@ -722,11 +727,11 @@ function App(): React.JSX.Element {
                                 </ConsentField>
                               </FieldGroup>
                             )}
-                          </CardContent>
-                        </Card>
-                      )
-                    })}
-                    <div className="workflow-actions">
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         onClick={() => void reviewBatch()}
@@ -747,19 +752,19 @@ function App(): React.JSX.Element {
                       </Button>
                     </div>
                     {batchReadiness && (
-                      <Card className="batch-status-card" aria-live="polite">
+                      <Card aria-live="polite">
                         <CardHeader>
                           <CardTitle>Readiness review</CardTitle>
                           <CardDescription>
                             Ineligible items will be skipped when you continue.
                           </CardDescription>
                         </CardHeader>
-                        <CardContent className="readiness-content">
-                          <ul>
+                        <CardContent className="grid min-w-0 gap-4">
+                          <ul className="divide-y">
                             {batchReadiness.entries.map((item) => (
-                              <li key={item.entryId}>
-                                <strong>{item.displayName}</strong>
-                                <span>
+                              <li className="grid min-w-0 gap-2 py-3" key={item.entryId}>
+                                <strong className="break-words">{item.displayName}</strong>
+                                <span className="break-words text-sm text-muted-foreground">
                                   {item.eligible
                                     ? `Ready · ${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
                                     : item.reason}
@@ -792,7 +797,7 @@ function App(): React.JSX.Element {
                           >
                             Update readiness
                           </Button>
-                          <div className="workflow-actions">
+                          <div className="flex flex-wrap gap-2">
                             <Button
                               type="button"
                               onClick={() => void startVideoBatch()}
@@ -817,31 +822,34 @@ function App(): React.JSX.Element {
                       </Card>
                     )}
                     {batchQueueEvents.length > 0 && (
-                      <Card className="batch-status-card" aria-live="polite">
+                      <Card aria-live="polite">
                         <CardHeader>
                           <CardTitle>
                             {batchQueueActive ? 'Processing batch' : 'Batch summary'}
                           </CardTitle>
                         </CardHeader>
-                        <CardContent className="readiness-content">
+                        <CardContent className="grid min-w-0 gap-4">
                           {(() => {
                             const latest = batchQueueEvents[batchQueueEvents.length - 1]
                             return (
-                              <p>
+                              <p className="text-sm text-muted-foreground">
                                 {latest.completedCount} completed · {latest.failedCount} failed ·{' '}
                                 {latest.cancelledCount} cancelled · {latest.skippedCount} skipped ·{' '}
                                 {latest.notStartedCount} not started
                               </p>
                             )
                           })()}
-                          <ul>
+                          <ul className="divide-y">
                             {Array.from(
                               new Map(
                                 batchQueueEvents.map((event) => [event.entryId, event])
                               ).values()
                             ).map((event) => (
-                              <li key={event.entryId}>
-                                <strong>
+                              <li
+                                className="grid min-w-0 gap-1 break-words py-3"
+                                key={event.entryId}
+                              >
+                                <strong className="break-words">
                                   {batch?.entries.find((entry) => entry.entryId === event.entryId)
                                     ?.displayName ?? event.entryId}
                                 </strong>
@@ -1122,22 +1130,27 @@ function App(): React.JSX.Element {
         </div>
       </TabsContent>
       <TabsContent value="knowledge" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <div className="tab-page">
-          <div className="tab-heading">
-            <h1>Knowledge library</h1>
-            <p>Manage reference material used to guide translations.</p>
+        <div className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-6">
+          <div className="grid gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Knowledge library</h1>
+            <p className="text-sm text-muted-foreground">
+              Manage reference material used to guide translations.
+            </p>
           </div>
-          <div className="knowledge-layout">
-            <Card className="knowledge-upload-card">
+          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+            <Card className="min-w-0">
               <CardHeader>
                 <CardTitle>Add references</CardTitle>
                 <CardDescription>
                   Upload terminology and style references for future translations.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="knowledge-upload-content">
+              <CardContent className="grid min-w-0 gap-4">
                 <div
-                  className={`reference-dropzone${dropActive ? ' active' : ''}`}
+                  className={cn(
+                    'grid justify-items-center gap-3 rounded-lg border border-dashed p-6 text-center transition-colors',
+                    dropActive && 'border-primary bg-accent'
+                  )}
                   onDragOver={(event) => {
                     event.preventDefault()
                     setDropActive(true)
@@ -1150,8 +1163,8 @@ function App(): React.JSX.Element {
                   }}
                 >
                   <Upload aria-hidden="true" />
-                  <p>Drop reference files here</p>
-                  <span>
+                  <p className="font-medium">Drop reference files here</p>
+                  <span className="text-sm text-muted-foreground">
                     TXT, Markdown, text-based PDF, or DOCX · 25 MiB per file · 10 files per batch
                   </span>
                   <Input
@@ -1192,7 +1205,11 @@ function App(): React.JSX.Element {
                   I understand how reference files are processed and stored.
                 </ConsentField>
                 {knowledgeBusy && (
-                  <div className="knowledge-job-status" role="status" aria-live="polite">
+                  <div
+                    className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm"
+                    role="status"
+                    aria-live="polite"
+                  >
                     <Spinner aria-hidden="true" />
                     <span>
                       {knowledgeJobId
@@ -1211,7 +1228,7 @@ function App(): React.JSX.Element {
                   </div>
                 )}
                 {knowledgeEvents.length > 0 && (
-                  <ItemGroup className="knowledge-job-events" aria-live="polite">
+                  <ItemGroup className="divide-y" aria-live="polite">
                     {knowledgeEvents.map((event, index) => (
                       <Item
                         key={`${event.jobId}-${index}`}
@@ -1220,8 +1237,8 @@ function App(): React.JSX.Element {
                         role="listitem"
                       >
                         <ItemContent>
-                          <ItemTitle>{event.fileName}</ItemTitle>
-                          <ItemDescription>
+                          <ItemTitle className="break-words">{event.fileName}</ItemTitle>
+                          <ItemDescription className="break-words">
                             {event.phase.replaceAll('-', ' ')}
                             {event.chunkCount !== undefined ? ` · ${event.chunkCount} chunks` : ''}
                             {event.factCount !== undefined ? ` · ${event.factCount} facts` : ''}
@@ -1240,13 +1257,13 @@ function App(): React.JSX.Element {
                 )}
               </CardContent>
             </Card>
-            <Card className="knowledge-source-card">
-              <CardHeader className="knowledge-source-header">
+            <Card className="min-w-0">
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <CardTitle>Indexed sources</CardTitle>
                   <CardDescription>Sources available to the translation workflow.</CardDescription>
                 </div>
-                <div className="knowledge-source-actions">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary">{knowledgeSources.length} indexed</Badge>
                   <Button
                     type="button"
@@ -1260,14 +1277,17 @@ function App(): React.JSX.Element {
                   </Button>
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent className="min-w-0">
                 {knowledgeLoading && knowledgeSources.length === 0 ? (
-                  <div className="knowledge-loading" role="status">
+                  <div
+                    className="flex items-center gap-2 text-sm text-muted-foreground"
+                    role="status"
+                  >
                     <Spinner aria-hidden="true" />
                     <span>Loading sources…</span>
                   </div>
                 ) : knowledgeSources.length === 0 ? (
-                  <Empty className="knowledge-empty">
+                  <Empty className="rounded-lg border border-dashed">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <BookOpen aria-hidden="true" />
@@ -1277,7 +1297,7 @@ function App(): React.JSX.Element {
                     </EmptyHeader>
                   </Empty>
                 ) : (
-                  <ItemGroup className="knowledge-sources">
+                  <ItemGroup className="divide-y">
                     {knowledgeSources.map((source) => (
                       <Item key={source.sourceId} variant="outline" role="listitem">
                         <ItemContent className="min-w-0">
