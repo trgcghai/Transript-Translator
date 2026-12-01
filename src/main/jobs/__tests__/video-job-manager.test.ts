@@ -17,6 +17,7 @@ async function tempRoot(): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(tempRoots.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
@@ -303,6 +304,49 @@ describe('VideoJobManager', () => {
     expect(events.at(-1)?.phase).toBe('failed')
     expect(await readFile(output, 'utf8')).toBe('original')
     expect((await readdir(root)).sort()).toEqual(['output.mkv'])
+  })
+
+  it('logs the failing processing stage and error to the main-process console', async () => {
+    const root = await tempRoot()
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const manager = new VideoJobManager(
+      (event) => {
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        extract: async () => {
+          throw new Error('FFmpeg could not read the selected subtitle stream.')
+        }
+      }
+    )
+
+    const { jobId } = await manager.start({
+      videoPath: 'input.mkv',
+      source: { kind: 'subtitle', streamIndex: 3 },
+      sourceSubtitleCodecs: ['ass'],
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(info).toHaveBeenCalledWith(
+      '[video-job] stage started',
+      expect.objectContaining({ jobId, stage: 'extracting-subtitle' })
+    )
+    expect(error).toHaveBeenCalledWith(
+      '[video-job] processing failed',
+      expect.objectContaining({
+        jobId,
+        stage: 'extracting-subtitle',
+        error: expect.any(Error)
+      })
+    )
   })
 
   it('replaces an existing output only when the selection was confirmed', async () => {

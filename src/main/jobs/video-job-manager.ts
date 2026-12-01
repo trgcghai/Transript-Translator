@@ -299,7 +299,31 @@ export class VideoJobManager {
     let jobDirectory: string | undefined
     let stagedOutput: string | undefined
     let terminalEvent: VideoJobEvent
+    const jobStartedAt = Date.now()
+    let stage: string | undefined
+    let stageStartedAt = jobStartedAt
+    const startStage = (nextStage: string): void => {
+      const now = Date.now()
+      if (stage) {
+        console.info('[video-job] stage completed', {
+          jobId,
+          stage,
+          durationMs: now - stageStartedAt
+        })
+      }
+      stage = nextStage
+      stageStartedAt = now
+      console.info('[video-job] stage started', { jobId, stage })
+    }
+
+    console.info('[video-job] started', {
+      jobId,
+      sourceKind: input.source.kind,
+      streamIndex: input.source.streamIndex,
+      targetLanguage: input.targetLanguage
+    })
     try {
+      startStage('preparing')
       jobDirectory = await mkdtemp(join(this.tempRoot, 'transcript-translator-'))
       const extractedPath = join(jobDirectory, 'source.srt')
       const translatedPath = join(jobDirectory, 'translated.srt')
@@ -312,16 +336,20 @@ export class VideoJobManager {
       let sourceCues: SubtitleCue[]
       const generatedTracks: GeneratedSubtitleTrack[] = []
       if (input.source.kind === 'subtitle') {
+        startStage('extracting-subtitle')
         this.emit({ jobId, phase: 'extracting', percent: 10 })
         signal.throwIfAborted()
         await this.extract(input.videoPath, input.source.streamIndex, extractedPath, signal)
         signal.throwIfAborted()
+        startStage('parsing-subtitle')
         sourceCues = parseSrt(await readFile(extractedPath, 'utf8'))
       } else {
+        startStage('extracting-audio')
         this.emit({ jobId, phase: 'extracting-audio', percent: 10 })
         signal.throwIfAborted()
         await this.extractAudio(input.videoPath, input.source.streamIndex, audioPath, signal)
         signal.throwIfAborted()
+        startStage('transcribing')
         this.emit({ jobId, phase: 'transcribing', percent: 25 })
         let transcript: string
         try {
@@ -335,6 +363,7 @@ export class VideoJobManager {
           await rm(audioPath, { force: true }).catch(() => undefined)
         }
         signal.throwIfAborted()
+        startStage('parsing-transcript')
         sourceCues = parseSrt(transcript)
         if (!sourceCues.length) throw new Error('The transcription contains no cues.')
         await writeFile(extractedPath, serializeSrt(sourceCues), 'utf8')
@@ -345,6 +374,8 @@ export class VideoJobManager {
         })
       }
       if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
+      console.info('[video-job] source cues ready', { jobId, cueCount: sourceCues.length })
+      startStage('translating')
       this.emit({ jobId, phase: 'translating', percent: 45 })
       const translate = () =>
         this.translate(
@@ -358,8 +389,14 @@ export class VideoJobManager {
         ? await this.withKnowledgeLock(translate)
         : await translate()
       signal.throwIfAborted()
+      console.info('[video-job] translation completed', {
+        jobId,
+        cueCount: translatedCues.length
+      })
+      startStage('writing-subtitles')
       await writeFile(translatedPath, serializeSrt(translatedCues), 'utf8')
 
+      startStage('muxing')
       this.emit({ jobId, phase: 'muxing', percent: 75 })
       await this.runProcess(
         'ffmpeg',
@@ -378,18 +415,36 @@ export class VideoJobManager {
         signal
       )
       signal.throwIfAborted()
+      startStage('publishing-output')
       if (await isSameFile(input.videoPath, input.outputPath)) {
         throw new Error('Output cannot replace the source video.')
       }
       await publishOutput(stagedOutput, input.outputPath, input.overwriteAllowed ?? false)
+      startStage('completed')
       terminalEvent = {
         jobId,
         phase: 'completed',
         percent: 100,
         outputName: basename(input.outputPath)
       }
-    } catch {
+      console.info('[video-job] completed', {
+        jobId,
+        outputName: basename(input.outputPath),
+        durationMs: Date.now() - jobStartedAt
+      })
+    } catch (error) {
       const cancelled = signal.aborted
+      const failureDetails = {
+        jobId,
+        stage: stage ?? 'unknown',
+        stageDurationMs: Date.now() - stageStartedAt,
+        durationMs: Date.now() - jobStartedAt
+      }
+      if (cancelled) {
+        console.info('[video-job] cancelled', failureDetails)
+      } else {
+        console.error('[video-job] processing failed', { ...failureDetails, error })
+      }
       terminalEvent = {
         jobId,
         phase: cancelled ? 'cancelled' : 'failed',
@@ -400,12 +455,18 @@ export class VideoJobManager {
     } finally {
       // The staging file is in the output directory so publishing stays on one filesystem.
       // `jobDirectory` only holds temporary subtitle data.
+      const cleanupStartedAt = Date.now()
+      console.info('[video-job] cleanup started', { jobId })
       await Promise.all([
         stagedOutput ? rm(stagedOutput, { force: true }).catch(() => undefined) : undefined,
         jobDirectory
           ? rm(jobDirectory, { recursive: true, force: true }).catch(() => undefined)
           : undefined
       ])
+      console.info('[video-job] cleanup completed', {
+        jobId,
+        durationMs: Date.now() - cleanupStartedAt
+      })
       this.jobs.delete(jobId)
       this.emit(terminalEvent!)
     }
