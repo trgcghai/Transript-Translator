@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { expect, test } from '@playwright/test'
 import { _electron as electron } from 'playwright'
 import { createSubtitleVideoFixture } from './support/media-fixture'
+import { startMock9router } from './support/mock-9router'
 
 const execFileAsync = promisify(execFile)
 
@@ -43,5 +44,28 @@ test('creates a video fixture with one subtitle stream', async () => {
     expect(result.streams).toEqual([{ codec_type: 'subtitle' }])
   } finally {
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test('serves deterministic translations from loopback', async () => {
+  const mock = await startMock9router()
+  try {
+    expect(new URL(mock.baseUrl).hostname).toBe('127.0.0.1')
+    const response = await fetch(`${mock.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [{ role: 'user', content: JSON.stringify([{ id: 1, text: 'hello e2e' }]) }]
+      })
+    })
+    expect(response.ok).toBe(true)
+    const body = (await response.json()) as {
+      choices: Array<{ message: { content: string } }>
+    }
+    expect(JSON.parse(body.choices[0].message.content)).toEqual({
+      translations: [{ id: 1, text: 'e2e translated hello e2e' }]
+    })
+  } finally {
+    await mock.close()
   }
 })
