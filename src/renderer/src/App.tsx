@@ -520,22 +520,45 @@ function App(): React.JSX.Element {
         <ConnectionsTab />
       </TabsContent>
       <TabsContent value="translate" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <div className="tab-page">
-          <div className="tab-heading">
-            <h1>Translate videos</h1>
-            <p>Choose a video workflow and prepare its output.</p>
+        <div className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-6">
+          <div className="grid gap-1">
+            <h1 className="text-2xl font-semibold tracking-tight">Translate videos</h1>
+            <p className="text-sm text-muted-foreground">
+              Choose a video workflow and prepare its output.
+            </p>
           </div>
-          <Tabs defaultValue="batch" className="mode-tabs">
-            <TabsList className="mode-tabs-list">
-              <TabsTrigger value="batch">Folder batch</TabsTrigger>
-              <TabsTrigger value="single">Single video</TabsTrigger>
+          <Tabs defaultValue="batch" className="grid min-w-0 gap-4">
+            <TabsList className="grid h-auto w-full max-w-2xl grid-cols-2 gap-3 bg-transparent p-0">
+              <TabsTrigger
+                value="single"
+                className="h-auto min-h-20 flex-col items-start gap-1 whitespace-normal rounded-lg border p-4 text-left text-base data-[state=active]:border-ring data-[state=active]:bg-background data-[state=active]:text-foreground sm:text-sm"
+              >
+                <span className="font-medium">Single video</span>
+                <span className="text-muted-foreground">
+                  Translate one video with guided setup.
+                </span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="batch"
+                className="h-auto min-h-20 flex-col items-start gap-1 whitespace-normal rounded-lg border p-4 text-left text-base data-[state=active]:border-ring data-[state=active]:bg-background data-[state=active]:text-foreground sm:text-sm"
+              >
+                <span className="font-medium">Folder batch</span>
+                <span className="text-muted-foreground">
+                  Review and process videos in a folder.
+                </span>
+              </TabsTrigger>
             </TabsList>
-            <TabsContent value="batch" className="mode-content">
-              <section className="workflow-section batch-section" aria-labelledby="batch-heading">
-                <div className="workflow-title">
+            <TabsContent value="batch" className="min-w-0">
+              <section
+                className="grid min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
+                aria-labelledby="batch-heading"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h2 id="batch-heading">Process a folder</h2>
-                    <p>
+                    <h2 id="batch-heading" className="text-lg font-semibold">
+                      Process a folder
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
                       Review videos in one folder, configure each source, then process them in
                       order.
                     </p>
@@ -552,7 +575,7 @@ function App(): React.JSX.Element {
                   )}
                 </div>
                 {!batch && (
-                  <Empty className="workflow-empty">
+                  <Empty className="rounded-lg border border-dashed">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <FolderOpen aria-hidden="true" />
@@ -846,12 +869,19 @@ function App(): React.JSX.Element {
                 )}
               </section>
             </TabsContent>
-            <TabsContent value="single" className="mode-content">
-              <section className="workflow-section single-section" aria-labelledby="video-heading">
-                <div className="workflow-title">
+            <TabsContent value="single" className="min-w-0">
+              <section
+                className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
+                aria-labelledby="video-heading"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h2 id="video-heading">Translate one video</h2>
-                    <p>Choose a video with subtitles or an audio track to transcribe.</p>
+                    <h2 id="video-heading" className="text-lg font-semibold">
+                      Translate one video
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Choose a video with subtitles or an audio track to transcribe.
+                    </p>
                   </div>
                   {video && (
                     <Button
@@ -865,7 +895,7 @@ function App(): React.JSX.Element {
                   )}
                 </div>
                 {!video && (
-                  <Empty className="workflow-empty">
+                  <Empty className="rounded-lg border border-dashed">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <FolderOpen aria-hidden="true" />
@@ -887,9 +917,9 @@ function App(): React.JSX.Element {
                   </Empty>
                 )}
                 {video && (
-                  <div className="video-form">
-                    <p className="selected-item">{video.displayName}</p>
-                    <FieldGroup className="video-fields">
+                  <div className="grid min-w-0 gap-4">
+                    <p className="break-words font-medium">{video.displayName}</p>
+                    <FieldGroup className="grid min-w-0 gap-4 md:grid-cols-2">
                       {video.subtitles.some((stream) => stream.kind === 'text') ? (
                         <>
                           <SelectField
@@ -921,23 +951,26 @@ function App(): React.JSX.Element {
                           <Button
                             type="button"
                             variant="outline"
+                            className="w-full justify-between md:col-span-2"
                             onClick={() => void chooseOutput()}
                             disabled={!targetLanguage.trim() || busy || batchQueueActive}
                           >
                             {output?.outputName ?? 'Choose output file'}
                           </Button>
                           {output && (
-                            <ConsentField
-                              id="single-subtitle-consent"
-                              name="single-subtitle-consent"
-                              checked={subtitleConsent}
-                              onCheckedChange={setSubtitleConsent}
-                            >
-                              Send subtitle text and any retrieved reference passages to 9router for
-                              translation. The video and audio stay on this computer.
-                            </ConsentField>
+                            <div className="md:col-span-2">
+                              <ConsentField
+                                id="single-subtitle-consent"
+                                name="single-subtitle-consent"
+                                checked={subtitleConsent}
+                                onCheckedChange={setSubtitleConsent}
+                              >
+                                Send subtitle text and any retrieved reference passages to 9router
+                                for translation. The video and audio stay on this computer.
+                              </ConsentField>
+                            </div>
                           )}
-                          <div className="workflow-actions">
+                          <div className="flex flex-wrap gap-2 md:col-span-2">
                             <Button
                               type="button"
                               onClick={() => void startTranslation()}
@@ -962,7 +995,7 @@ function App(): React.JSX.Element {
                         </p>
                       ) : (
                         <>
-                          <p className="text-muted-foreground">
+                          <p className="text-muted-foreground md:col-span-2">
                             No supported text subtitle track was found. Choose the spoken audio
                             track and language for transcription.
                           </p>
@@ -1008,25 +1041,28 @@ function App(): React.JSX.Element {
                           <Button
                             type="button"
                             variant="outline"
+                            className="w-full justify-between md:col-span-2"
                             onClick={() => void chooseOutput()}
                             disabled={!targetLanguage.trim() || busy || batchQueueActive}
                           >
                             {output?.outputName ?? 'Choose output file'}
                           </Button>
                           {output && (
-                            <ConsentField
-                              id="single-audio-consent"
-                              name="single-audio-consent"
-                              checked={audioConsent}
-                              onCheckedChange={setAudioConsent}
-                            >
-                              Send audio from the selected track to 9router for transcription. The
-                              temporary audio file is deleted when transcription finishes. The
-                              transcript and any retrieved reference passages may also be sent to
-                              9router for translation; the video stays on this computer.
-                            </ConsentField>
+                            <div className="md:col-span-2">
+                              <ConsentField
+                                id="single-audio-consent"
+                                name="single-audio-consent"
+                                checked={audioConsent}
+                                onCheckedChange={setAudioConsent}
+                              >
+                                Send audio from the selected track to 9router for transcription. The
+                                temporary audio file is deleted when transcription finishes. The
+                                transcript and any retrieved reference passages may also be sent to
+                                9router for translation; the video stays on this computer.
+                              </ConsentField>
+                            </div>
                           )}
-                          <div className="workflow-actions">
+                          <div className="flex flex-wrap gap-2 md:col-span-2">
                             <Button
                               type="button"
                               onClick={() => void startTranslation()}
@@ -1050,8 +1086,8 @@ function App(): React.JSX.Element {
                   </div>
                 )}
                 {job && (
-                  <Card className="job-status-card" role="status" aria-live="polite">
-                    <CardContent className="job-status-content">
+                  <Card className="min-w-0" role="status" aria-live="polite">
+                    <CardContent className="grid min-w-0 gap-3">
                       <Badge variant={job.phase === 'failed' ? 'destructive' : 'secondary'}>
                         {job.phase.replaceAll('-', ' ')}
                       </Badge>
