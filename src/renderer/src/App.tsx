@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import { sourceLanguageOptions } from '../../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
 import { readKnowledgeFileSelection } from '../../shared/knowledge-upload-limits'
@@ -25,7 +24,6 @@ import {
 } from '@renderer/components/ui/card'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
-import { Checkbox } from '@renderer/components/ui/checkbox'
 import {
   Empty,
   EmptyContent,
@@ -34,7 +32,7 @@ import {
   EmptyMedia,
   EmptyTitle
 } from '@renderer/components/ui/empty'
-import { Field, FieldContent, FieldGroup, FieldLabel } from '@renderer/components/ui/field'
+import { FieldGroup } from '@renderer/components/ui/field'
 import { Input } from '@renderer/components/ui/input'
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import {
@@ -51,113 +49,11 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import { cn } from 'cn'
 import { getErrorMessage } from '@renderer/lib/errors'
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
+  ConsentField,
+  SelectField,
+  TextField
+} from '@renderer/components/translation/workflow-fields'
 import { ConnectionsTab } from '@renderer/components/connections-tab'
-
-interface SelectOption {
-  value: string
-  label: string
-  disabled?: boolean
-}
-
-function SelectField({
-  id,
-  name,
-  label,
-  value,
-  options,
-  onValueChange
-}: {
-  id: string
-  name: string
-  label: string
-  value: string
-  options: SelectOption[]
-  onValueChange: (value: string) => void
-}): React.JSX.Element {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select value={value} onValueChange={onValueChange}>
-        <SelectTrigger id={id} name={name} className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </Field>
-  )
-}
-
-function TextField({
-  id,
-  name,
-  label,
-  value,
-  placeholder,
-  onChange
-}: {
-  id: string
-  name: string
-  label: string
-  value: string
-  placeholder?: string
-  onChange: (value: string) => void
-}): React.JSX.Element {
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        name={name}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </Field>
-  )
-}
-
-function ConsentField({
-  id,
-  name,
-  checked,
-  disabled,
-  onCheckedChange,
-  children
-}: {
-  id: string
-  name: string
-  checked: boolean
-  disabled?: boolean
-  onCheckedChange: (checked: boolean) => void
-  children: ReactNode
-}): React.JSX.Element {
-  return (
-    <Field orientation="horizontal">
-      <Checkbox
-        id={id}
-        name={name}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={(value) => onCheckedChange(value === true)}
-      />
-      <FieldContent>
-        <FieldLabel htmlFor={id}>{children}</FieldLabel>
-      </FieldContent>
-    </Field>
-  )
-}
 
 function App(): React.JSX.Element {
   const [video, setVideo] = useState<VideoSessionSummary | null>(null)
