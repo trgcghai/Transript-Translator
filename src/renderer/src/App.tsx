@@ -533,7 +533,7 @@ function App(): React.JSX.Element {
               Choose a video workflow and prepare its output.
             </p>
           </div>
-          <Tabs defaultValue="batch" className="grid min-w-0 gap-4">
+          <Tabs defaultValue="single" className="grid min-w-0 gap-4">
             <TabsList className="grid h-auto w-full max-w-2xl grid-cols-2 gap-3 bg-transparent p-0">
               <TabsTrigger
                 value="single"
@@ -609,7 +609,9 @@ function App(): React.JSX.Element {
                       found
                     </p>
                     {batch.message && (
-                      <p className="break-words text-sm text-muted-foreground">{batch.message}</p>
+                      <p className="wrap-break-word text-sm text-muted-foreground">
+                        {batch.message}
+                      </p>
                     )}
                     <Button
                       type="button"
@@ -632,13 +634,13 @@ function App(): React.JSX.Element {
                             className="grid min-w-0 gap-4 p-4 xl:grid-cols-3"
                             key={entry.entryId}
                           >
-                            <h3 className="break-words font-medium">{entry.displayName}</h3>
+                            <h3 className="wrap-break-word font-medium">{entry.displayName}</h3>
                             {!entry.inspection ? (
-                              <p className="break-words text-sm text-destructive xl:col-span-2">
+                              <p className="wrap-break-word text-sm text-destructive xl:col-span-2">
                                 {entry.issue ?? 'Inspection failed.'}
                               </p>
                             ) : !selection ? (
-                              <p className="break-words text-sm text-destructive xl:col-span-2">
+                              <p className="wrap-break-word text-sm text-destructive xl:col-span-2">
                                 No supported text subtitle or audio track is available.
                               </p>
                             ) : (
@@ -768,12 +770,12 @@ function App(): React.JSX.Element {
                           <ul className="divide-y">
                             {batchReadiness.entries.map((item) => (
                               <li className="grid min-w-0 gap-2 py-3" key={item.entryId}>
-                                <strong className="break-words">{item.displayName}</strong>
+                                <strong className="wrap-break-word">{item.displayName}</strong>
                                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                                   <Badge variant={item.eligible ? 'secondary' : 'outline'}>
                                     {item.eligible ? 'Ready' : 'Skipped'}
                                   </Badge>
-                                  <span className="break-words text-sm text-muted-foreground">
+                                  <span className="wrap-break-word text-sm text-muted-foreground">
                                     {item.eligible
                                       ? `${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
                                       : item.reason}
@@ -856,10 +858,10 @@ function App(): React.JSX.Element {
                               ).values()
                             ).map((event) => (
                               <li
-                                className="grid min-w-0 gap-1 break-words py-3"
+                                className="grid min-w-0 gap-1 wrap-break-word py-3"
                                 key={event.entryId}
                               >
-                                <strong className="break-words">
+                                <strong className="wrap-break-word">
                                   {batch?.entries.find((entry) => entry.entryId === event.entryId)
                                     ?.displayName ?? event.entryId}
                                 </strong>
@@ -871,7 +873,7 @@ function App(): React.JSX.Element {
                                       ? 'Queued'
                                       : event.phase.replaceAll('-', ' ')}
                                   </Badge>
-                                  <span className="break-words text-sm text-muted-foreground">
+                                  <span className="wrap-break-word text-sm text-muted-foreground">
                                     {event.percent !== undefined ? `${event.percent}%` : ''}
                                     {event.message ? ` · ${event.message}` : ''}
                                     {event.outputName ? ` · ${event.outputName}` : ''}
@@ -942,7 +944,7 @@ function App(): React.JSX.Element {
                 )}
                 {video && (
                   <div className="grid min-w-0 gap-4">
-                    <p className="break-words font-medium">{video.displayName}</p>
+                    <p className="wrap-break-word font-medium">{video.displayName}</p>
                     <FieldGroup className="grid min-w-0 gap-4 md:grid-cols-2">
                       {video.subtitles.some((stream) => stream.kind === 'text') ? (
                         <>
@@ -1253,8 +1255,8 @@ function App(): React.JSX.Element {
                         role="listitem"
                       >
                         <ItemContent>
-                          <ItemTitle className="break-words">{event.fileName}</ItemTitle>
-                          <ItemDescription className="break-words">
+                          <ItemTitle className="wrap-break-word">{event.fileName}</ItemTitle>
+                          <ItemDescription className="wrap-break-word">
                             {event.phase.replaceAll('-', ' ')}
                             {event.chunkCount !== undefined ? ` · ${event.chunkCount} chunks` : ''}
                             {event.factCount !== undefined ? ` · ${event.factCount} facts` : ''}
@@ -1317,7 +1319,7 @@ function App(): React.JSX.Element {
                     {knowledgeSources.map((source) => (
                       <Item key={source.sourceId} variant="outline" role="listitem">
                         <ItemContent className="min-w-0">
-                          <ItemTitle className="max-w-full break-words">
+                          <ItemTitle className="max-w-full wrap-break-word">
                             {source.displayName}
                           </ItemTitle>
                           <ItemDescription>

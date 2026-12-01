@@ -380,7 +380,7 @@ export function ConnectionsTab(): React.JSX.Element {
         </Alert>
       )}
       {saveError && !loadError && (
-        <p className="break-words text-sm text-destructive" role="alert">
+        <p className="wrap-break-word text-sm text-destructive" role="alert">
           {saveError}
         </p>
       )}
@@ -396,7 +396,7 @@ export function ConnectionsTab(): React.JSX.Element {
               aria-labelledby={`${service}-heading`}
             >
               <CardHeader className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3">
-                <CardTitle id={`${service}-heading`} className="min-w-0 break-words">
+                <CardTitle id={`${service}-heading`} className="min-w-0 wrap-break-word">
                   {name}
                 </CardTitle>
                 <ConnectionStatusBadge status={status} />
@@ -446,11 +446,6 @@ export function ConnectionsTab(): React.JSX.Element {
                     />
                   ))}
                 </FieldGroup>
-                {status.state !== 'not-checked' && (
-                  <p className="break-words text-sm text-muted-foreground" role="status">
-                    {status.message}
-                  </p>
-                )}
               </CardContent>
             </Card>
           )
@@ -460,11 +455,11 @@ export function ConnectionsTab(): React.JSX.Element {
       <Card className="min-w-0" aria-labelledby="media-heading">
         <CardHeader>
           <CardTitle id="media-heading">FFmpeg and FFprobe</CardTitle>
-          <CardDescription className="break-words">{mediaMessage}</CardDescription>
+          <CardDescription className="wrap-break-word">{mediaMessage}</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-3">
           {mediaActionError && (
-            <p className="break-words text-sm text-destructive" role="alert">
+            <p className="wrap-break-word text-sm text-destructive" role="alert">
               {mediaActionError}
             </p>
           )}
