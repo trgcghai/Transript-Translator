@@ -8,6 +8,13 @@ import { emptyConnectionSettings } from '../../../shared/connection-types'
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle
+} from '@renderer/components/ui/card'
 import { Field, FieldGroup, FieldLabel } from '@renderer/components/ui/field'
 import { Input } from '@renderer/components/ui/input'
 import { RefreshCw } from 'lucide-react'
@@ -140,9 +147,9 @@ function ConnectionSettingField({
 }): React.JSX.Element {
   const id = `connection-${definition.key}`
   return (
-    <Field className="connection-setting-field">
+    <Field className="min-w-0 flex-1">
       <FieldLabel htmlFor={id}>{definition.label}</FieldLabel>
-      <div className="connection-input-control">
+      <div className="flex min-w-0 items-center gap-2">
         <Input
           id={id}
           name={definition.key}
@@ -153,6 +160,7 @@ function ConnectionSettingField({
           onChange={(event) => onChange(event.target.value)}
           autoComplete="off"
           spellCheck={false}
+          className="min-w-0 flex-1"
         />
         {definition.secret && (
           <Button
@@ -354,15 +362,19 @@ export function ConnectionsTab(): React.JSX.Element {
   const mediaNeedsInstall = mediaResult !== null && (!mediaResult.ffmpeg || !mediaResult.ffprobe)
 
   return (
-    <div className="tab-page connections-page">
-      <div className="tab-heading connections-heading">
+    <div className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1>Connections</h1>
-          <p>Settings are encrypted in app data and are not imported from .env.</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Connections</h1>
+          <p className="text-sm text-muted-foreground">
+            Settings are encrypted in app data and are not imported from .env.
+          </p>
         </div>
-        <div className="connections-header-actions">
+        <div className="flex flex-wrap items-center gap-3">
           <p
-            className={`connection-save-state connection-save-state-${saveState}`}
+            className={
+              saveState === 'error' ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
+            }
             role={saveState === 'error' ? 'alert' : 'status'}
             aria-live="polite"
           >
@@ -381,89 +393,88 @@ export function ConnectionsTab(): React.JSX.Element {
       </div>
 
       {loadError && (
-        <Alert variant="destructive" className="connection-error-alert">
+        <Alert variant="destructive">
           <AlertTitle>Settings could not be loaded</AlertTitle>
           <AlertDescription>{loadError}</AlertDescription>
         </Alert>
       )}
       {saveError && !loadError && (
-        <p className="connection-save-error" role="alert">
+        <p className="break-words text-sm text-destructive" role="alert">
           {saveError}
         </p>
       )}
 
-      <div className="connection-groups">
+      <div className="grid min-w-0 gap-5 lg:grid-cols-2">
         {connectionGroups.map(({ service, name, primary, fields }) => {
           const status = statuses[service]
           const isChecking = checkingServices.includes(service)
           return (
-            <section
-              className="connection-section"
-              key={service}
-              aria-labelledby={`${service}-heading`}
-            >
-              <h2 id={`${service}-heading`}>{name}</h2>
-              <FieldGroup className="connection-setting-rows">
-                <div className="connection-primary-row">
-                  <ConnectionSettingField
-                    definition={primary}
-                    value={draft[primary.key]}
-                    revealed={Boolean(revealed[primary.key])}
-                    disabled={disabled}
-                    onChange={(value) => updateSetting(primary.key, value)}
-                    onToggleReveal={() => toggleReveal(primary.key)}
-                  />
-                  <div className="connection-row-actions">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={disabled || isChecking || checkingAll}
-                      onClick={() => void checkConnection(service)}
-                    >
-                      {isChecking && (
-                        <RefreshCw data-icon="inline-start" className="animate-spin" />
-                      )}
-                      Check
-                    </Button>
-                    <ConnectionStatusBadge status={status} />
+            <Card className="min-w-0" key={service} aria-labelledby={`${service}-heading`}>
+              <CardHeader className="flex flex-row items-center justify-between gap-3">
+                <CardTitle id={`${service}-heading`} className="min-w-0 break-words">
+                  {name}
+                </CardTitle>
+                <ConnectionStatusBadge status={status} />
+              </CardHeader>
+              <CardContent className="grid min-w-0 gap-4">
+                <FieldGroup className="grid min-w-0 gap-4">
+                  <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                    <ConnectionSettingField
+                      definition={primary}
+                      value={draft[primary.key]}
+                      revealed={Boolean(revealed[primary.key])}
+                      disabled={disabled}
+                      onChange={(value) => updateSetting(primary.key, value)}
+                      onToggleReveal={() => toggleReveal(primary.key)}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={disabled || isChecking || checkingAll}
+                        onClick={() => void checkConnection(service)}
+                      >
+                        {isChecking && (
+                          <RefreshCw data-icon="inline-start" className="animate-spin" />
+                        )}
+                        Check
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                {fields.map((definition) => (
-                  <ConnectionSettingField
-                    key={definition.key}
-                    definition={definition}
-                    value={draft[definition.key]}
-                    revealed={Boolean(revealed[definition.key])}
-                    disabled={disabled}
-                    onChange={(value) => updateSetting(definition.key, value)}
-                    onToggleReveal={() => toggleReveal(definition.key)}
-                  />
-                ))}
-              </FieldGroup>
-              <p className="connection-status-message" role="status">
-                {status.message}
-              </p>
-            </section>
+                  {fields.map((definition) => (
+                    <ConnectionSettingField
+                      key={definition.key}
+                      definition={definition}
+                      value={draft[definition.key]}
+                      revealed={Boolean(revealed[definition.key])}
+                      disabled={disabled}
+                      onChange={(value) => updateSetting(definition.key, value)}
+                      onToggleReveal={() => toggleReveal(definition.key)}
+                    />
+                  ))}
+                </FieldGroup>
+                <p className="break-words text-sm text-muted-foreground" role="status">
+                  {status.message}
+                </p>
+              </CardContent>
+            </Card>
           )
         })}
       </div>
 
-      <section
-        className="connection-section connection-media-section"
-        aria-labelledby="media-heading"
-      >
-        <div className="connection-media-row">
-          <div>
-            <h2 id="media-heading">FFmpeg and FFprobe</h2>
-            <p className="connection-status-message">{mediaMessage}</p>
-            {mediaActionError && (
-              <p className="connection-save-error" role="alert">
-                {mediaActionError}
-              </p>
-            )}
-          </div>
-          <div className="connection-row-actions">
+      <Card className="min-w-0" aria-labelledby="media-heading">
+        <CardHeader>
+          <CardTitle id="media-heading">FFmpeg and FFprobe</CardTitle>
+          <CardDescription className="break-words">{mediaMessage}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid min-w-0 gap-3">
+          {mediaActionError && (
+            <p className="break-words text-sm text-destructive" role="alert">
+              {mediaActionError}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
             <Badge
               variant={
                 mediaState === 'available'
@@ -495,8 +506,8 @@ export function ConnectionsTab(): React.JSX.Element {
               </Button>
             )}
           </div>
-        </div>
-      </section>
+        </CardContent>
+      </Card>
     </div>
   )
 }
