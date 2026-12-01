@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('connections:check-one', service, settings),
   checkAllConnections: (settings: ConnectionSettings) =>
     ipcRenderer.invoke('connections:check-all', settings),
+  checkMediaTools: (): Promise<{ ffmpeg: boolean; ffprobe: boolean; message?: string }> =>
+    ipcRenderer.invoke('media:check-tools'),
+  openFfmpegDownloadPage: (): Promise<void> => ipcRenderer.invoke('media:open-ffmpeg-download'),
   selectVideo: () => ipcRenderer.invoke('video:select'),
   chooseVideoFolder: (): Promise<BatchInspection | null> =>
     ipcRenderer.invoke('video:choose-folder'),

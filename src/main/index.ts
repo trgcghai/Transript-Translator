@@ -8,6 +8,7 @@ import type { ServiceConfig } from './services/config'
 import { ConnectionManager } from './services/connections'
 import { ConnectionSettingsStore } from './services/connection-settings-store'
 import { checkMediaTools } from './media/tools'
+import { openFfmpegDownloadPage } from './media/ffmpeg-download'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
@@ -200,6 +201,16 @@ ipcMain.handle('connections:check-all', async (event, settings: unknown) => {
   validateConnectionSettings(settings)
   if (!connectionManager) throw new Error('Connection checks are not ready.')
   return connectionManager.checkAll(settings)
+})
+
+ipcMain.handle('media:check-tools', (event) => {
+  authorize(event)
+  return checkMediaTools()
+})
+
+ipcMain.handle('media:open-ffmpeg-download', async (event) => {
+  authorize(event)
+  await openFfmpegDownloadPage((url) => shell.openExternal(url))
 })
 
 ipcMain.handle('video:select', async (event): Promise<VideoSessionSummary | null> => {

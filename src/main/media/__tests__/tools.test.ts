@@ -9,4 +9,15 @@ describe('checkMediaTools', () => {
     expect(result.ffprobe).toBe(false)
     expect(result.message).toContain('PATH')
   })
+
+  it.each([
+    ['ffmpeg', false, true],
+    ['ffprobe', true, false]
+  ] as const)('reports when only %s is missing', async (missing, ffmpeg, ffprobe) => {
+    const result = await checkMediaTools(async (command) => command !== missing)
+
+    expect(result.ffmpeg).toBe(ffmpeg)
+    expect(result.ffprobe).toBe(ffprobe)
+    expect(result.message).toContain(missing)
+  })
 })

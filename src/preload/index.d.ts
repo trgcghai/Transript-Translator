@@ -23,6 +23,8 @@ declare global {
         settings: ConnectionSettings
       ) => Promise<ConnectionStatus>
       checkAllConnections: (settings: ConnectionSettings) => Promise<ConnectionStatus[]>
+      checkMediaTools: () => Promise<{ ffmpeg: boolean; ffprobe: boolean; message?: string }>
+      openFfmpegDownloadPage: () => Promise<void>
       selectVideo: () => Promise<VideoSessionSummary | null>
       chooseVideoFolder: () => Promise<BatchInspection | null>
       chooseBatchOutputDirectory: (
