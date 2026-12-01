@@ -1,8 +1,13 @@
 import { openAsBlob } from 'fs'
 import type { ConnectionSettings } from '../../shared/connection-types'
+import { parseSrt } from '../media/subtitles'
 
 const maxResponseBytes = 25 * 1024 * 1024
 const requestTimeoutMs = 15 * 60 * 1000
+
+function isJsonContentType(contentType: string): boolean {
+  return /^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json$/i.test(contentType)
+}
 
 async function readLimitedText(response: Response): Promise<string> {
   const contentLength = Number.parseInt(response.headers.get('content-length') ?? '', 10)
@@ -64,5 +69,14 @@ export async function transcribeAudio(
 
   const srt = await readLimitedText(response)
   if (!srt.trim()) throw new Error('9router returned an empty transcription.')
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+  if (contentType === 'text/event-stream' || (contentType && isJsonContentType(contentType))) {
+    throw new Error('9router returned an invalid SRT transcription.')
+  }
+  try {
+    if (!parseSrt(srt).length) throw new Error('The transcription contains no cues.')
+  } catch (error) {
+    throw new Error('9router returned an invalid SRT transcription.', { cause: error })
+  }
   return srt
 }

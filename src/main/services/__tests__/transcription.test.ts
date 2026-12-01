@@ -130,6 +130,66 @@ describe('transcribeAudio', () => {
     ).rejects.toThrow('9router returned an empty transcription.')
   })
 
+  it.each([
+    ['JSON', '{"text":"not an SRT response"}', 'application/json'],
+    ['SSE', 'data: {"text":"partial"}\n\n', 'text/event-stream'],
+    ['plain text', 'the service returned an error page', 'text/plain']
+  ])('rejects a %s transcription body without exposing it', async (_kind, body, contentType) => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () => new Response(body, { status: 200, headers: { 'content-type': contentType } })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+    ).rejects.toThrow('9router returned an invalid SRT transcription.')
+  })
+
+  it('accepts timestamp-first SRT returned as plain text', async () => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response('00:00:00,000 --> 00:00:01,000\nこんにちは\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain; charset=utf-8' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+    ).resolves.toContain('こんにちは')
+  })
+
+  it('accepts numbered SRT with the SubRip media type', async () => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response('1\n00:00:00,000 --> 00:00:01,000\nHello\n', {
+          status: 200,
+          headers: { 'content-type': 'application/x-subrip' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).resolves.toContain('Hello')
+  })
+
+  it('rejects malformed SRT timestamps at the transcription boundary', async () => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response('1\n00:xx:00,000 --> 00:00:01,000\nHello\n', {
+          status: 200,
+          headers: { 'content-type': 'text/plain' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).rejects.toThrow('9router returned an invalid SRT transcription.')
+  })
+
   it('rejects a response larger than 25 MiB', async () => {
     await createAudioFile()
     globalThis.fetch = vi.fn(
