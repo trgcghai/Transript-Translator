@@ -2,6 +2,8 @@ import { link, mkdtemp, readFile, readdir, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyConnectionSettings } from '../../../shared/connection-types'
+import type { ConnectionSettings } from '../../../shared/connection-types'
 import type { VideoJobEvent } from '../../../shared/video-types'
 import type { SubtitleCue } from '../../media/subtitles'
 import { buildDefaultOutputName, buildMuxArgs, VideoJobManager } from '../video-job-manager'
@@ -97,6 +99,46 @@ describe('buildMuxArgs', () => {
 })
 
 describe('VideoJobManager', () => {
+  it('passes the current connection settings to translation', async () => {
+    const root = await tempRoot()
+    const settings: ConnectionSettings = {
+      ...emptyConnectionSettings,
+      ninerouterModel: 'current-model'
+    }
+    let receivedSettings: ConnectionSettings | undefined
+    let resolveFinished!: () => void
+    const finished = new Promise<void>((resolve) => {
+      resolveFinished = resolve
+    })
+    const manager = new VideoJobManager(
+      (event) => {
+        if (['completed', 'failed', 'cancelled'].includes(event.phase)) resolveFinished()
+      },
+      {
+        tempRoot: root,
+        getConnectionSettings: () => settings,
+        extract: async (_video, _index, path) =>
+          writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
+        translate: async (currentSettings, cues) => {
+          receivedSettings = currentSettings
+          return cues
+        },
+        runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
+      }
+    )
+
+    await manager.start({
+      videoPath: 'input.mkv',
+      source: { kind: 'subtitle', streamIndex: 0 },
+      sourceSubtitleCodecs: ['ass'],
+      targetLanguage: 'French',
+      outputPath: join(root, 'output.mkv')
+    })
+    await finished
+
+    expect(receivedSettings).toBe(settings)
+  })
+
   it('reports whether a video job is active', async () => {
     const root = await tempRoot()
     const manager = new VideoJobManager(() => {}, {
@@ -204,7 +246,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, output) =>
           writeFile(output, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
         runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
       }
     )
@@ -241,7 +283,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, path) =>
           writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
         runProcess: async () => {
           throw new Error('FFmpeg failed')
         }
@@ -281,7 +323,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, path) =>
           writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
         runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'translated video')
       }
     )
@@ -308,7 +350,7 @@ describe('VideoJobManager', () => {
       tempRoot: root,
       extract: async (_video, _index, path) =>
         writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-      translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+      translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
       runProcess: async (_command, args, signal) => {
         await writeFile(String(args.at(-1)), 'partial')
         await new Promise<void>((resolve) =>
@@ -354,13 +396,13 @@ describe('VideoJobManager', () => {
           audioPath = path
           await writeFile(path, 'temporary audio')
         },
-        transcribeAudio: async (path, language) => {
+        transcribeAudio: async (_settings, path, language) => {
           calls.push(`transcribe:${language}`)
           expect(path).toBe(audioPath)
           expect(await readFile(path, 'utf8')).toBe('temporary audio')
           return '1\n00:00:00,000 --> 00:00:01,000\nHello\n'
         },
-        translate: async (cues, _targetLanguage, signal, retrieve) => {
+        translate: async (_settings, cues, _targetLanguage, signal, retrieve) => {
           calls.push('translate')
           await expect(readFile(audioPath)).rejects.toMatchObject({ code: 'ENOENT' })
           expect(retrieve).toBe(retrieveKnowledge)
@@ -410,7 +452,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
         transcribeAudio: async () => '1\n00:00:00,000 --> 00:00:01,000\nHello\n',
-        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
         runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
       }
     )
@@ -440,7 +482,7 @@ describe('VideoJobManager', () => {
   ])('rejects a %s transcript before translation', async (_kind, transcript) => {
     const root = await tempRoot()
     const events: VideoJobEvent[] = []
-    const translate = vi.fn(async (cues: SubtitleCue[]) => cues)
+    const translate = vi.fn(async (_settings: ConnectionSettings, cues: SubtitleCue[]) => cues)
     const runProcess = vi.fn(async () => {})
     let resolveFinished!: () => void
     const finished = new Promise<void>((resolve) => {
@@ -495,7 +537,7 @@ describe('VideoJobManager', () => {
         {
           tempRoot: root,
           extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
-          transcribeAudio: async (_path, _language, signal) => {
+          transcribeAudio: async (_settings, _path, _language, signal) => {
             startedTranscribing()
             if (mode === 'failure') throw new Error('upload failed')
             await new Promise<void>((_resolve, reject) => {
@@ -542,7 +584,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, path) =>
           writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
+        translate: async (_settings, cues) => cues.map((cue) => ({ ...cue, text: 'Bonjour' })),
         transcribeAudio,
         runProcess: async (_command, args) => writeFile(String(args.at(-1)), 'video')
       }
@@ -577,7 +619,7 @@ describe('VideoJobManager', () => {
         tempRoot: root,
         extract: async (_video, _index, path) =>
           writeFile(path, '1\n00:00:00,000 --> 00:00:01,000\nHello\n'),
-        translate: async (cues, _targetLanguage, signal, retrieve) => {
+        translate: async (_settings, cues, _targetLanguage, signal, retrieve) => {
           expect(lockHeld).toBe(true)
           expect(retrieve).toBe(retrieveKnowledge)
           await retrieve?.('Hello', signal)

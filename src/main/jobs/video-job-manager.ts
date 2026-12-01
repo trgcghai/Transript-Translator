@@ -16,6 +16,8 @@ import { basename, dirname, extname, join, resolve } from 'path'
 import { randomUUID } from 'crypto'
 import { promisify } from 'util'
 import type { VideoJobEvent } from '../../shared/video-types'
+import type { ConnectionSettings } from '../../shared/connection-types'
+import { emptyConnectionSettings } from '../../shared/connection-types'
 import { extractAudio } from '../media/audio'
 import { extractSubtitle } from '../media/subtitles'
 import { parseSrt, serializeSrt } from '../media/subtitles'
@@ -33,6 +35,7 @@ type Extract = (
   signal: AbortSignal
 ) => Promise<void>
 type Translate = (
+  settings: ConnectionSettings,
   cues: SubtitleCue[],
   targetLanguage: string,
   signal: AbortSignal,
@@ -45,6 +48,7 @@ type ExtractAudio = (
   signal: AbortSignal
 ) => Promise<void>
 type TranscribeAudio = (
+  settings: ConnectionSettings,
   audioPath: string,
   sourceLanguage: string,
   signal: AbortSignal
@@ -71,6 +75,7 @@ interface JobEntry {
 
 interface VideoJobDependencies {
   tempRoot?: string
+  getConnectionSettings?: () => ConnectionSettings
   extract?: Extract
   extractAudio?: ExtractAudio
   transcribeAudio?: TranscribeAudio
@@ -227,6 +232,7 @@ async function publishOutput(
 export class VideoJobManager {
   private readonly jobs = new Map<string, JobEntry>()
   private readonly tempRoot: string
+  private readonly getConnectionSettings: () => ConnectionSettings
   private readonly extract: Extract
   private readonly extractAudio: ExtractAudio
   private readonly transcribeAudio: TranscribeAudio
@@ -240,6 +246,8 @@ export class VideoJobManager {
     dependencies: VideoJobDependencies = {}
   ) {
     this.tempRoot = dependencies.tempRoot ?? tmpdir()
+    this.getConnectionSettings =
+      dependencies.getConnectionSettings ?? (() => emptyConnectionSettings)
     this.extract = dependencies.extract ?? extractSubtitle
     this.extractAudio = dependencies.extractAudio ?? extractAudio
     this.transcribeAudio = dependencies.transcribeAudio ?? transcribeAudio
@@ -317,7 +325,12 @@ export class VideoJobManager {
         this.emit({ jobId, phase: 'transcribing', percent: 25 })
         let transcript: string
         try {
-          transcript = await this.transcribeAudio(audioPath, input.source.sourceLanguage, signal)
+          transcript = await this.transcribeAudio(
+            this.getConnectionSettings(),
+            audioPath,
+            input.source.sourceLanguage,
+            signal
+          )
         } finally {
           await rm(audioPath, { force: true }).catch(() => undefined)
         }
@@ -334,7 +347,13 @@ export class VideoJobManager {
       if (!sourceCues.length) throw new Error('The selected subtitle track contains no cues.')
       this.emit({ jobId, phase: 'translating', percent: 45 })
       const translate = () =>
-        this.translate(sourceCues, input.targetLanguage, signal, this.retrieveKnowledge)
+        this.translate(
+          this.getConnectionSettings(),
+          sourceCues,
+          input.targetLanguage,
+          signal,
+          this.retrieveKnowledge
+        )
       const translatedCues = this.withKnowledgeLock
         ? await this.withKnowledgeLock(translate)
         : await translate()

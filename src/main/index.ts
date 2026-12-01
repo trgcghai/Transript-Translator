@@ -37,6 +37,7 @@ import type {
 import type { VideoSourceSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent } from '../shared/knowledge-types'
 import { emptyConnectionSettings } from '../shared/connection-types'
+import type { ConnectionSettings } from '../shared/connection-types'
 import icon from '../../resources/icon.png?asset'
 
 interface StoredVideo {
@@ -55,6 +56,7 @@ interface StoredOutput {
 
 let connectionManager: ConnectionManager | undefined
 let serviceConfig: ServiceConfig | undefined
+const connectionSettings: ConnectionSettings = emptyConnectionSettings
 let videoJobManager: VideoJobManager | undefined
 let batchVideoManager: BatchVideoManager | undefined
 let processingAdmission: 'single' | 'batch' | undefined
@@ -571,6 +573,7 @@ app.whenReady().then(() => {
       }
     },
     {
+      getConnectionSettings: () => connectionSettings,
       retrieveKnowledge: connectionManager.getQdrantClient()
         ? createKnowledgeRetriever(requireKnowledgeStore())
         : undefined,

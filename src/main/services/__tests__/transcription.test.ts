@@ -1,10 +1,18 @@
 import { mkdtemp, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyConnectionSettings } from '../../../shared/connection-types'
+import type { ConnectionSettings } from '../../../shared/connection-types'
 import { transcribeAudio } from '../transcription'
 
 const originalFetch = globalThis.fetch
+const connectionSettings: ConnectionSettings = {
+  ...emptyConnectionSettings,
+  ninerouterBaseUrl: 'https://router.example/v1',
+  ninerouterApiKey: 'test-key',
+  ninerouterSttModel: 'stt-model'
+}
 let audioDirectory: string
 let audioPath: string
 
@@ -15,23 +23,12 @@ async function createAudioFile(): Promise<string> {
   return audioPath
 }
 
-function setServiceConfig(): void {
-  vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-  vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-  vi.stubEnv('NINEROUTER_STT_MODEL', 'stt-model')
-}
-
 function srtResponse(body = '1\n00:00:00,000 --> 00:00:01,000\nHello\n'): Response {
   return new Response(body, { status: 200, headers: { 'content-type': 'text/plain' } })
 }
 
-beforeEach(() => {
-  setServiceConfig()
-})
-
 afterEach(async () => {
   globalThis.fetch = originalFetch
-  vi.unstubAllEnvs()
   if (audioDirectory) await rm(audioDirectory, { recursive: true, force: true })
   audioDirectory = ''
   audioPath = ''
@@ -47,7 +44,12 @@ describe('transcribeAudio', () => {
     })
     globalThis.fetch = fetchMock as typeof fetch
 
-    const result = await transcribeAudio(audioPath, 'en', new AbortController().signal)
+    const result = await transcribeAudio(
+      connectionSettings,
+      audioPath,
+      'en',
+      new AbortController().signal
+    )
 
     expect(result).toContain('Hello')
     expect(String(fetchMock.mock.calls[0][0])).toBe(
@@ -68,7 +70,7 @@ describe('transcribeAudio', () => {
     })
     globalThis.fetch = fetchMock as typeof fetch
 
-    await transcribeAudio(audioPath, 'vi', new AbortController().signal)
+    await transcribeAudio(connectionSettings, audioPath, 'vi', new AbortController().signal)
 
     const form = fetchMock.mock.calls[0][1]?.body as FormData
     expect(form.get('language')).toBe('vi')
@@ -83,7 +85,7 @@ describe('transcribeAudio', () => {
     })
     globalThis.fetch = fetchMock as typeof fetch
 
-    await transcribeAudio(audioPath, 'en', new AbortController().signal)
+    await transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
 
     const request = fetchMock.mock.calls[0][1] as RequestInit
     const form = request.body as FormData
@@ -94,13 +96,17 @@ describe('transcribeAudio', () => {
   })
 
   it('rejects a missing STT model without making a request', async () => {
-    vi.stubEnv('NINEROUTER_STT_MODEL', '')
     const fetchMock = vi.fn()
     globalThis.fetch = fetchMock
 
-    await expect(transcribeAudio('unused.mp3', 'en', new AbortController().signal)).rejects.toThrow(
-      '9router speech transcription is not configured.'
-    )
+    await expect(
+      transcribeAudio(
+        { ...connectionSettings, ninerouterSttModel: '' },
+        'unused.mp3',
+        'en',
+        new AbortController().signal
+      )
+    ).rejects.toThrow('9router speech transcription is not configured.')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -110,18 +116,18 @@ describe('transcribeAudio', () => {
       async () => new Response('secret provider details', { status: 413 })
     ) as typeof fetch
 
-    await expect(transcribeAudio(audioPath, 'en', new AbortController().signal)).rejects.toThrow(
-      '9router transcription failed (413).'
-    )
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).rejects.toThrow('9router transcription failed (413).')
   })
 
   it('rejects an empty transcription response', async () => {
     await createAudioFile()
     globalThis.fetch = vi.fn(async () => srtResponse('   ')) as typeof fetch
 
-    await expect(transcribeAudio(audioPath, 'en', new AbortController().signal)).rejects.toThrow(
-      '9router returned an empty transcription.'
-    )
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).rejects.toThrow('9router returned an empty transcription.')
   })
 
   it('rejects a response larger than 25 MiB', async () => {
@@ -134,9 +140,9 @@ describe('transcribeAudio', () => {
         })
     ) as typeof fetch
 
-    await expect(transcribeAudio(audioPath, 'en', new AbortController().signal)).rejects.toThrow(
-      '9router transcription response is too large.'
-    )
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).rejects.toThrow('9router transcription response is too large.')
   })
 
   it('aborts the HTTP request when the job is cancelled', async () => {
@@ -156,7 +162,7 @@ describe('transcribeAudio', () => {
     )
     globalThis.fetch = fetchMock as typeof fetch
     const controller = new AbortController()
-    const request = transcribeAudio(audioPath, 'en', controller.signal)
+    const request = transcribeAudio(connectionSettings, audioPath, 'en', controller.signal)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
     controller.abort()
 

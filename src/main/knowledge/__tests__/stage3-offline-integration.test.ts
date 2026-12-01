@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type { EmbeddingsInterface } from '@langchain/core/embeddings'
 import type { ChatOpenAI } from '@langchain/openai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyConnectionSettings } from '../../../shared/connection-types'
 import type { KnowledgeJobEvent } from '../../../shared/knowledge-types'
 import type { KnowledgeStore, KnowledgePoint, KnowledgeResult } from '../knowledge-store'
 import { KnowledgeIngestionManager } from '../../jobs/knowledge-ingestion-manager'
@@ -114,9 +115,6 @@ describe('Stage 3 offline integration', () => {
     const references = await retrieve('cloud-bridge', new AbortController().signal)
     expect(references.map((reference) => reference.recordType)).toEqual(['chunk', 'fact'])
 
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'offline-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'offline-chat')
     const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> }
       expect(body.messages[1].content).toContain('glossary.txt')
@@ -133,6 +131,12 @@ describe('Stage 3 offline integration', () => {
     globalThis.fetch = fetchMock as typeof fetch
 
     const translated = await translateCues(
+      {
+        ...emptyConnectionSettings,
+        ninerouterBaseUrl: 'https://router.example/v1',
+        ninerouterApiKey: 'offline-key',
+        ninerouterModel: 'offline-chat'
+      },
       [
         {
           id: 1,

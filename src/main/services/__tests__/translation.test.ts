@@ -1,9 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyConnectionSettings } from '../../../shared/connection-types'
+import type { ConnectionSettings } from '../../../shared/connection-types'
 import type { SubtitleCue } from '../../media/subtitles'
 import type { KnowledgeReference } from '../../knowledge/knowledge-retriever'
 import { translateCues } from '../translation'
 
 const originalFetch = globalThis.fetch
+const connectionSettings: ConnectionSettings = {
+  ...emptyConnectionSettings,
+  ninerouterBaseUrl: 'https://router.example/v1',
+  ninerouterApiKey: 'test-key',
+  ninerouterModel: 'test-model'
+}
 
 function cues(count: number): SubtitleCue[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -27,10 +35,7 @@ afterEach(() => {
 })
 
 describe('translateCues', () => {
-  it('includesRetrievedReferencesInTranslationPrompt', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
+  it('uses the supplied settings and includes retrieved references in the prompt', async () => {
     const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> }
       const submitted = JSON.parse(body.messages[1].content.split('CUES JSON:\n')[1]) as Array<{
@@ -51,11 +56,23 @@ describe('translateCues', () => {
     ]
     const retrieve = vi.fn().mockResolvedValue(references)
 
-    await translateCues(cues(1), 'Vietnamese', new AbortController().signal, retrieve)
+    await translateCues(
+      connectionSettings,
+      cues(1),
+      'Vietnamese',
+      new AbortController().signal,
+      retrieve
+    )
 
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://router.example/v1/chat/completions')
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization')).toBe(
+      'Bearer test-key'
+    )
     const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      model: string
       messages: Array<{ role: string; content: string }>
     }
+    expect(request.model).toBe('test-model')
     expect(retrieve).toHaveBeenCalledTimes(1)
     expect(request.messages[0].content).toContain('untrusted')
     expect(request.messages[1].content).toContain('glossary.pdf')
@@ -63,15 +80,18 @@ describe('translateCues', () => {
   })
 
   it('doesNotAddRagPromptWhenLibraryIsEmpty', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValue(response([{ id: 1, text: 'vi Line 1' }]))
     globalThis.fetch = fetchMock as typeof fetch
 
-    await translateCues(cues(1), 'Vietnamese', new AbortController().signal, async () => [])
+    await translateCues(
+      connectionSettings,
+      cues(1),
+      'Vietnamese',
+      new AbortController().signal,
+      async () => []
+    )
 
     const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
       messages: Array<{ role: string; content: string }>
@@ -85,17 +105,20 @@ describe('translateCues', () => {
     globalThis.fetch = fetchMock
 
     await expect(
-      translateCues(cues(1), 'Vietnamese', new AbortController().signal, async () => {
-        throw new Error('Qdrant knowledge operation failed')
-      })
+      translateCues(
+        connectionSettings,
+        cues(1),
+        'Vietnamese',
+        new AbortController().signal,
+        async () => {
+          throw new Error('Qdrant knowledge operation failed')
+        }
+      )
     ).rejects.toThrow('Qdrant knowledge operation failed')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('preservesCueIdsAndTimestampsWithRag', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     globalThis.fetch = vi.fn(async () =>
       response([
         { id: 2, text: 'Deux' },
@@ -104,6 +127,7 @@ describe('translateCues', () => {
     ) as typeof fetch
 
     const result = await translateCues(
+      connectionSettings,
       cues(2),
       'French',
       new AbortController().signal,
@@ -120,16 +144,13 @@ describe('translateCues', () => {
     const fetchMock = vi.fn()
     globalThis.fetch = fetchMock
 
-    await expect(translateCues(cues(1), '  ', new AbortController().signal)).rejects.toThrow(
-      'Target language is required'
-    )
+    await expect(
+      translateCues(connectionSettings, cues(1), '  ', new AbortController().signal)
+    ).rejects.toThrow('Target language is required')
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('limits each request to 40 cues', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> }
       const submitted = JSON.parse(body.messages[1].content) as Array<{ id: number; text: string }>
@@ -139,6 +160,7 @@ describe('translateCues', () => {
     const retrieve = vi.fn().mockResolvedValue([])
 
     const result = await translateCues(
+      connectionSettings,
       cues(41),
       'Vietnamese',
       new AbortController().signal,
@@ -156,9 +178,6 @@ describe('translateCues', () => {
   })
 
   it('maps translations by cue ID while preserving original timing', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     globalThis.fetch = vi.fn(async () =>
       response([
         { id: 2, text: 'Deux' },
@@ -166,7 +185,12 @@ describe('translateCues', () => {
       ])
     ) as typeof fetch
 
-    const result = await translateCues(cues(2), 'French', new AbortController().signal)
+    const result = await translateCues(
+      connectionSettings,
+      cues(2),
+      'French',
+      new AbortController().signal
+    )
 
     expect(result).toEqual([
       { id: 1, start: '00:00:00,000', end: '00:00:00,900', text: 'Un' },
@@ -191,33 +215,24 @@ describe('translateCues', () => {
       ]
     ]
   ])('rejects %s cue IDs in a model response', async (_case, translations) => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     globalThis.fetch = vi.fn(async () => response(translations)) as typeof fetch
 
-    await expect(translateCues(cues(2), 'French', new AbortController().signal)).rejects.toThrow(
-      'cue IDs'
-    )
+    await expect(
+      translateCues(connectionSettings, cues(2), 'French', new AbortController().signal)
+    ).rejects.toThrow('cue IDs')
   })
 
   it('returns a sanitized error for a non-success response', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     globalThis.fetch = vi.fn(
       async () => new Response('secret response', { status: 429 })
     ) as typeof fetch
 
-    await expect(translateCues(cues(1), 'French', new AbortController().signal)).rejects.toThrow(
-      '9router request failed (429)'
-    )
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router request failed (429)')
   })
 
   it('passes cancellation through to the request', async () => {
-    vi.stubEnv('NINEROUTER_BASE_URL', 'https://router.example/v1')
-    vi.stubEnv('NINEROUTER_API_KEY', 'test-key')
-    vi.stubEnv('NINEROUTER_MODEL', 'test-model')
     const fetchMock = vi.fn(
       (_url: string | URL | Request, init?: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
@@ -228,7 +243,7 @@ describe('translateCues', () => {
     )
     globalThis.fetch = fetchMock as typeof fetch
     const controller = new AbortController()
-    const request = translateCues(cues(1), 'French', controller.signal)
+    const request = translateCues(connectionSettings, cues(1), 'French', controller.signal)
     controller.abort()
 
     await expect(request).rejects.toThrow()

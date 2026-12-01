@@ -1,5 +1,6 @@
 import type { SubtitleCue } from '../media/subtitles'
 import type { KnowledgeReference } from '../knowledge/knowledge-retriever'
+import type { ConnectionSettings } from '../../shared/connection-types'
 import { formatKnowledgeReference } from '../knowledge/knowledge-retriever'
 
 const batchSize = 40
@@ -18,14 +19,15 @@ function parseTranslation(content: unknown): TranslationResponse {
 }
 
 async function translateBatch(
+  settings: ConnectionSettings,
   cues: SubtitleCue[],
   targetLanguage: string,
   signal: AbortSignal,
   references: KnowledgeReference[]
 ): Promise<Map<number, string>> {
-  const baseUrl = process.env.NINEROUTER_BASE_URL?.trim().replace(/\/+$/, '')
-  const apiKey = process.env.NINEROUTER_API_KEY?.trim()
-  const model = process.env.NINEROUTER_MODEL?.trim()
+  const baseUrl = settings.ninerouterBaseUrl.trim().replace(/\/+$/, '')
+  const apiKey = settings.ninerouterApiKey.trim()
+  const model = settings.ninerouterModel.trim()
   if (!baseUrl || !apiKey || !model) throw new Error('9router is not configured.')
 
   const endpoint = new URL(`${baseUrl}/chat/completions`)
@@ -85,6 +87,7 @@ async function translateBatch(
 }
 
 export async function translateCues(
+  settings: ConnectionSettings,
   cues: SubtitleCue[],
   targetLanguage: string,
   signal: AbortSignal,
@@ -101,7 +104,7 @@ export async function translateCues(
       .join('\n')
       .slice(0, 6000)
     const references = retrieveKnowledge ? await retrieveKnowledge(query, signal) : []
-    const result = await translateBatch(batch, targetLanguage.trim(), signal, references)
+    const result = await translateBatch(settings, batch, targetLanguage.trim(), signal, references)
     result.forEach((text, id) => translated.set(id, text))
   }
 

@@ -1,4 +1,5 @@
 import { openAsBlob } from 'fs'
+import type { ConnectionSettings } from '../../shared/connection-types'
 
 const maxResponseBytes = 25 * 1024 * 1024
 const requestTimeoutMs = 15 * 60 * 1000
@@ -28,13 +29,14 @@ async function readLimitedText(response: Response): Promise<string> {
 }
 
 export async function transcribeAudio(
+  settings: ConnectionSettings,
   audioPath: string,
   sourceLanguage: string,
   signal: AbortSignal
 ): Promise<string> {
-  const baseUrl = process.env.NINEROUTER_BASE_URL?.trim().replace(/\/+$/, '')
-  const apiKey = process.env.NINEROUTER_API_KEY?.trim()
-  const model = process.env.NINEROUTER_STT_MODEL?.trim()
+  const baseUrl = settings.ninerouterBaseUrl.trim().replace(/\/+$/, '')
+  const apiKey = settings.ninerouterApiKey.trim()
+  const model = settings.ninerouterSttModel.trim()
   if (!baseUrl || !apiKey || !model) {
     throw new Error('9router speech transcription is not configured.')
   }
