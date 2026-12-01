@@ -51,9 +51,10 @@ export async function extractSubtitle(
 }
 
 function isNextCue(lines: string[], index: number): boolean {
+  const line = lines[index]?.trim() ?? ''
   return (
-    /^\d+$/.test(lines[index]?.trim() ?? '') &&
-    timestampPattern.test(lines[index + 1]?.trim() ?? '')
+    timestampPattern.test(line) ||
+    (/^\d+$/.test(line) && timestampPattern.test(lines[index + 1]?.trim() ?? ''))
   )
 }
 
@@ -69,9 +70,12 @@ export function parseSrt(input: string): SubtitleCue[] {
     while (index < lines.length && !lines[index].trim()) index += 1
     if (index >= lines.length) break
 
-    if (!/^\d+$/.test(lines[index].trim())) throw new Error('Invalid SRT cue number.')
-    index += 1
-    const timestamp = timestampPattern.exec(lines[index]?.trim() ?? '')
+    let timestamp = timestampPattern.exec(lines[index].trim())
+    if (!timestamp) {
+      if (!/^\d+$/.test(lines[index].trim())) throw new Error('Invalid SRT cue number.')
+      index += 1
+      timestamp = timestampPattern.exec(lines[index]?.trim() ?? '')
+    }
     if (!timestamp) throw new Error('Invalid SRT timestamp.')
     index += 1
 
