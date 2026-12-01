@@ -159,40 +159,22 @@ body {
   position: sticky;
   z-index: 10;
   top: 0;
-  display: grid;
+  display: flex;
   min-height: 76px;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 32px;
+  justify-content: flex-start;
   padding: 0 32px;
   border-bottom: 1px solid var(--border);
   background: var(--background);
 }
 
-.app-brand {
-  display: inline-flex;
-  min-width: max-content;
-  align-items: center;
-  gap: 10px;
-  color: var(--foreground);
-  font-family: var(--font-heading);
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.app-brand svg {
-  width: 18px;
-  height: 18px;
-  color: var(--primary);
-}
-
 .top-tabs {
   width: auto;
   max-width: 100%;
-  height: 100%;
   flex: none;
-  gap: 8px;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: visible;
   padding: 0;
 }
 
@@ -201,6 +183,12 @@ body {
   flex: none;
   padding: 0 14px;
   font-size: 14px;
+}
+
+.top-tabs [data-slot='tabs-trigger'][data-state='active'] {
+  border-color: color-mix(in oklab, var(--border) 70%, transparent);
+  background: var(--muted);
+  color: var(--foreground);
 }
 
 .app-content {
@@ -244,42 +232,111 @@ body {
   line-height: 1.5;
 }
 
-.connection-page-heading {
+.connections-heading {
   align-items: center;
 }
 
-.connection-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+.connections-page {
+  max-width: 1040px;
 }
 
-.connection-card {
-  min-width: 0;
-  height: 100%;
-}
-
-.connection-card-header {
+.connections-header-actions,
+.connection-row-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
 
-.connection-card-header > svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  color: var(--muted-foreground);
+.connections-header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.connection-card-header [data-slot='card-title'] {
+.connection-save-state,
+.connection-status-message {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.connection-save-state-error,
+.connection-save-error {
+  color: var(--destructive);
+}
+
+.connection-save-error {
+  margin: 0 0 16px;
+  font-size: 13px;
+}
+
+.connection-error-alert {
+  margin-bottom: 20px;
+}
+
+.connection-groups {
+  display: flex;
+  flex-direction: column;
+}
+
+.connection-section {
+  padding: 20px 0;
+  border-top: 1px solid color-mix(in oklab, var(--border) 75%, transparent);
+}
+
+.connection-section h2 {
+  margin: 0 0 16px;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.connection-setting-rows {
+  gap: 14px;
+}
+
+.connection-primary-row {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.connection-setting-field {
   min-width: 0;
   flex: 1 1 auto;
 }
 
-.connection-description {
-  line-height: 1.55;
+.connection-input-control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.connection-input-control input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.connection-media-section {
+  padding-bottom: 8px;
+}
+
+.connection-media-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.connection-media-row h2 {
+  margin-bottom: 4px;
+}
+
+.connection-media-row .connection-status-message {
   overflow-wrap: anywhere;
 }
 
@@ -603,10 +660,6 @@ body {
   .knowledge-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .connection-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (max-width: 760px) {
@@ -616,29 +669,47 @@ body {
 
   .app-header {
     min-height: 0;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
+    justify-content: flex-start;
     padding: 16px 20px 0;
   }
 
   .top-tabs {
     width: 100%;
     justify-content: flex-start;
+    gap: 2px;
   }
 
   .top-tabs [data-slot='tabs-trigger'] {
-    flex: 1 0 auto;
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 0 8px;
   }
 
   .app-content {
     padding: 24px 20px 36px;
   }
 
-  .connection-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .tab-heading {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
-  .tab-heading {
+  .connections-header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .connection-primary-row {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .connection-row-actions {
+    flex-wrap: wrap;
+  }
+
+  .connection-media-row {
     align-items: flex-start;
     flex-direction: column;
   }

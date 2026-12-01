@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { ConnectionService, ConnectionStatus } from '../../shared/connection-types'
 import { sourceLanguageOptions } from '../../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
 import { readKnowledgeFileSelection } from '../../shared/knowledge-upload-limits'
@@ -15,18 +14,7 @@ import type {
   BatchReadiness,
   BatchVideoSelection
 } from '../../shared/video-types'
-import {
-  BookOpen,
-  Database,
-  FolderOpen,
-  Languages,
-  Network,
-  PlugZap,
-  RefreshCw,
-  ShieldCheck,
-  Trash2,
-  Upload
-} from 'lucide-react'
+import { BookOpen, FolderOpen, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import {
   Card,
@@ -66,29 +54,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
-
-const serviceNames: Record<ConnectionService, string> = {
-  postgres: 'PostgreSQL',
-  qdrant: 'Qdrant',
-  ninerouter: '9router'
-}
-
-const serviceIcons: Record<ConnectionService, typeof Database> = {
-  postgres: Database,
-  qdrant: Network,
-  ninerouter: PlugZap
-}
-
-const connectionStateLabels = {
-  'not-checked': 'Not checked',
-  connected: 'Connected',
-  'not-configured': 'Not configured',
-  error: 'Connection failed'
-} as const
-
-const initialStatuses: ConnectionStatus[] = (Object.keys(serviceNames) as ConnectionService[]).map(
-  (service) => ({ service, state: 'not-checked', message: 'Not checked yet.' })
-)
+import { ConnectionsTab } from '@renderer/components/connections-tab'
 
 interface SelectOption {
   value: string
@@ -191,8 +157,6 @@ function ConsentField({
 }
 
 function App(): React.JSX.Element {
-  const [statuses, setStatuses] = useState(initialStatuses)
-  const [checking, setChecking] = useState(false)
   const [video, setVideo] = useState<VideoSessionSummary | null>(null)
   const [batch, setBatch] = useState<BatchInspection | null>(null)
   const [batchOutput, setBatchOutput] = useState<{
@@ -343,23 +307,6 @@ function App(): React.JSX.Element {
       )
     } finally {
       setKnowledgeBusy(false)
-    }
-  }
-
-  async function checkConnections(): Promise<void> {
-    setChecking(true)
-    try {
-      setStatuses(await window.api.checkConnections())
-    } catch {
-      setStatuses(
-        initialStatuses.map((status) => ({
-          ...status,
-          state: 'error',
-          message: 'Connection check failed.'
-        }))
-      )
-    } finally {
-      setChecking(false)
     }
   }
 
@@ -544,10 +491,6 @@ function App(): React.JSX.Element {
   return (
     <Tabs defaultValue="translate" className="app-shell">
       <header className="app-header">
-        <div className="app-brand">
-          <Languages aria-hidden="true" />
-          <span>Transcript Translator</span>
-        </div>
         <TabsList variant="line" className="top-tabs">
           <TabsTrigger value="translate">
             Translate
@@ -558,37 +501,7 @@ function App(): React.JSX.Element {
         </TabsList>
       </header>
       <TabsContent value="connections" className="app-content">
-        <div className="tab-page">
-          <div className="tab-heading connections-heading">
-            <div>
-              <h1>Service connections</h1>
-              <p>Connection settings are loaded from your .env file.</p>
-            </div>
-            <Button type="button" onClick={() => void checkConnections()} disabled={checking}>
-              {checking && <RefreshCw data-icon="inline-start" className="animate-spin" />}
-              {checking ? 'Checking…' : 'Check all connections'}
-            </Button>
-          </div>
-          <div className="connection-grid">
-            {statuses.map(({ service, state, message }) => {
-              const ServiceIcon = serviceIcons[service]
-              const badgeVariant =
-                state === 'error' ? 'destructive' : state === 'connected' ? 'secondary' : 'outline'
-              return (
-                <Card className="connection-card" key={service}>
-                  <CardHeader className="connection-card-header">
-                    <ServiceIcon aria-hidden="true" />
-                    <CardTitle>{serviceNames[service]}</CardTitle>
-                    <Badge variant={badgeVariant}>{connectionStateLabels[state]}</Badge>
-                  </CardHeader>
-                  <CardContent>
-                    <CardDescription className="connection-description">{message}</CardDescription>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-        </div>
+        <ConnectionsTab />
       </TabsContent>
       <TabsContent value="translate" className="app-content">
         <div className="tab-page">
