@@ -46,6 +46,7 @@ import {
   ItemTitle
 } from '@renderer/components/ui/item'
 import { Progress } from '@renderer/components/ui/progress'
+import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { cn } from 'cn'
 import {
@@ -517,8 +518,12 @@ function App(): React.JSX.Element {
           </TabsTrigger>
         </TabsList>
       </header>
-      <TabsContent value="connections" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <ConnectionsTab />
+      <TabsContent value="connections" className="min-h-0 flex-1 overflow-hidden p-0">
+        <ScrollArea className="h-full w-full">
+          <div className="p-4 sm:p-6 lg:p-8">
+            <ConnectionsTab />
+          </div>
+        </ScrollArea>
       </TabsContent>
       <TabsContent value="translate" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-6">

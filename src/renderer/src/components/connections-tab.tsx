@@ -18,6 +18,7 @@ import {
 import { Field, FieldGroup, FieldLabel } from '@renderer/components/ui/field'
 import { Input } from '@renderer/components/ui/input'
 import { RefreshCw } from 'lucide-react'
+import { cn } from 'cn'
 
 interface SettingDefinition {
   key: keyof ConnectionSettings
@@ -105,12 +106,11 @@ const connectionStateLabels = {
 } as const
 
 const initialStatuses: Record<ConnectionService, ConnectionStatus> = {
-  postgres: { service: 'postgres', state: 'not-checked', message: 'Not checked yet.' },
-  qdrant: { service: 'qdrant', state: 'not-checked', message: 'Not checked yet.' },
-  ninerouter: { service: 'ninerouter', state: 'not-checked', message: 'Not checked yet.' }
+  postgres: { service: 'postgres', state: 'not-checked', message: '' },
+  qdrant: { service: 'qdrant', state: 'not-checked', message: '' },
+  ninerouter: { service: 'ninerouter', state: 'not-checked', message: '' }
 }
 
-type SaveState = 'loading' | 'saved' | 'pending' | 'saving' | 'error'
 type MediaState = 'checking' | 'available' | 'missing' | 'error'
 
 interface MediaToolsStatus {
@@ -121,13 +121,17 @@ interface MediaToolsStatus {
 
 function ConnectionStatusBadge({ status }: { status: ConnectionStatus }): React.JSX.Element {
   const variant =
-    status.state === 'error'
-      ? 'destructive'
-      : status.state === 'connected'
-        ? 'secondary'
-        : 'outline'
+    status.state === 'connected'
+      ? 'secondary'
+      : status.state === 'not-checked' || status.state === 'checking'
+        ? 'outline'
+        : 'destructive'
 
-  return <Badge variant={variant}>{connectionStateLabels[status.state]}</Badge>
+  return (
+    <Badge className="w-full justify-center" variant={variant}>
+      {connectionStateLabels[status.state]}
+    </Badge>
+  )
 }
 
 function ConnectionSettingField({
@@ -185,7 +189,6 @@ export function ConnectionsTab(): React.JSX.Element {
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [dirty, setDirty] = useState(false)
-  const [saveState, setSaveState] = useState<SaveState>('loading')
   const [saveError, setSaveError] = useState('')
   const [statuses, setStatuses] = useState(initialStatuses)
   const [checkingServices, setCheckingServices] = useState<ConnectionService[]>([])
@@ -204,7 +207,6 @@ export function ConnectionsTab(): React.JSX.Element {
       .then((settings) => {
         if (!active) return
         setDraft(settings)
-        setSaveState('saved')
       })
       .catch((error: unknown) => {
         if (!active) return
@@ -212,7 +214,6 @@ export function ConnectionsTab(): React.JSX.Element {
           error instanceof Error ? error.message : 'Could not load encrypted connection settings.'
         setLoadError(message)
         setSaveError(message)
-        setSaveState('error')
       })
       .finally(() => {
         if (active) setLoaded(true)
@@ -226,7 +227,6 @@ export function ConnectionsTab(): React.JSX.Element {
     if (!loaded || !dirty || loadError) return
     let active = true
     const timer = window.setTimeout(() => {
-      setSaveState('saving')
       setSaveError('')
       const save = saveQueue.current.then(() => window.api.saveConnectionSettings(draft))
       saveQueue.current = save.catch(() => undefined)
@@ -234,14 +234,12 @@ export function ConnectionsTab(): React.JSX.Element {
         .then(() => {
           if (!active) return
           setDirty(false)
-          setSaveState('saved')
         })
         .catch((error: unknown) => {
           if (!active) return
           const message =
             error instanceof Error ? error.message : 'Could not save connection settings.'
           setSaveError(message)
-          setSaveState('error')
         })
     }, 500)
     return () => {
@@ -276,7 +274,6 @@ export function ConnectionsTab(): React.JSX.Element {
   function updateSetting(key: keyof ConnectionSettings, value: string): void {
     setDraft((current) => ({ ...current, [key]: value }))
     setDirty(true)
-    setSaveState('pending')
     setSaveError('')
   }
 
@@ -344,13 +341,6 @@ export function ConnectionsTab(): React.JSX.Element {
   }
 
   const disabled = !loaded || Boolean(loadError)
-  const saveLabel: Record<SaveState, string> = {
-    loading: 'Loading settings…',
-    saved: 'Saved',
-    pending: 'Changes will save automatically',
-    saving: 'Saving…',
-    error: 'Could not save'
-  }
   const mediaBadgeLabel =
     mediaState === 'available'
       ? 'Available'
@@ -371,15 +361,6 @@ export function ConnectionsTab(): React.JSX.Element {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <p
-            className={
-              saveState === 'error' ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'
-            }
-            role={saveState === 'error' ? 'alert' : 'status'}
-            aria-live="polite"
-          >
-            {saveLabel[saveState]}
-          </p>
           <Button
             type="button"
             variant="outline"
@@ -409,16 +390,27 @@ export function ConnectionsTab(): React.JSX.Element {
           const status = statuses[service]
           const isChecking = checkingServices.includes(service)
           return (
-            <Card className="min-w-0" key={service} aria-labelledby={`${service}-heading`}>
-              <CardHeader className="flex flex-row items-center justify-between gap-3">
+            <Card
+              className={cn('min-w-0', service === 'ninerouter' && 'lg:col-span-2')}
+              key={service}
+              aria-labelledby={`${service}-heading`}
+            >
+              <CardHeader className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3">
                 <CardTitle id={`${service}-heading`} className="min-w-0 break-words">
                   {name}
                 </CardTitle>
                 <ConnectionStatusBadge status={status} />
               </CardHeader>
               <CardContent className="grid min-w-0 gap-4">
-                <FieldGroup className="grid min-w-0 gap-4">
-                  <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <FieldGroup
+                  className={cn('grid min-w-0 gap-4', service === 'ninerouter' && 'sm:grid-cols-2')}
+                >
+                  <div
+                    className={cn(
+                      'grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end',
+                      service === 'ninerouter' && 'sm:col-span-2'
+                    )}
+                  >
                     <ConnectionSettingField
                       definition={primary}
                       value={draft[primary.key]}
@@ -454,9 +446,11 @@ export function ConnectionsTab(): React.JSX.Element {
                     />
                   ))}
                 </FieldGroup>
-                <p className="break-words text-sm text-muted-foreground" role="status">
-                  {status.message}
-                </p>
+                {status.state !== 'not-checked' && (
+                  <p className="break-words text-sm text-muted-foreground" role="status">
+                    {status.message}
+                  </p>
+                )}
               </CardContent>
             </Card>
           )
@@ -479,7 +473,7 @@ export function ConnectionsTab(): React.JSX.Element {
               variant={
                 mediaState === 'available'
                   ? 'secondary'
-                  : mediaState === 'error'
+                  : mediaState === 'error' || mediaState === 'missing'
                     ? 'destructive'
                     : 'outline'
               }
