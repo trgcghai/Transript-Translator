@@ -6,17 +6,16 @@
 
 - Node.js 24 và pnpm.
 - Cài FFmpeg và FFprobe, đồng thời thêm cả hai vào `PATH`. Kiểm tra bằng `ffmpeg -version` và `ffprobe -version`.
-- Cấu hình 9router để dịch; xử lý video bằng âm thanh cần thêm model speech-to-text.
+- Cấu hình các dịch vụ trong tab **Connections**; xử lý video bằng âm thanh cần model speech-to-text.
 
 ## Chạy ứng dụng
 
 ```sh
 pnpm install
-cp .env.example .env
 pnpm dev
 ```
 
-Trên PowerShell, tạo file cấu hình bằng `Copy-Item .env.example .env`. Điền thông tin dịch vụ của bạn vào `.env` trước khi chạy ứng dụng.
+Mở tab **Connections** để nhập cài đặt PostgreSQL, Qdrant và 9router. Thay đổi được lưu tự động sau khi nhập; trạng thái **Saved** xác nhận đã lưu. Các giá trị được mã hóa bằng Electron `safeStorage` trong thư mục dữ liệu ứng dụng. Cài đặt bắt đầu để trống và không nhập từ `.env`.
 
 ## Quy trình xử lý một video
 
@@ -45,26 +44,13 @@ Trong mỗi nhóm tối đa 40 cue phụ đề, ứng dụng truy xuất tối �
 
 PostgreSQL không lưu dữ liệu thư viện tham chiếu. Không có object storage; Qdrant là kho bền vững duy nhất cho dữ liệu suy ra từ các file tham chiếu.
 
-## Cấu hình môi trường
+## Cấu hình kết nối
 
-Ứng dụng đọc `.env` từ thư mục gốc khi phát triển và từ thư mục chứa file thực thi khi đóng gói. Không commit thông tin xác thực thật.
+Trong tab **Connections**, nhập PostgreSQL connection URL, Qdrant URL/API key/collection và 9router base URL/API key cùng các model dịch, speech-to-text và embedding. Models check path mặc định là `/v1/models`; collection Qdrant mặc định là `transcript_translator_knowledge_v1`. Dùng **Check** trên từng dịch vụ hoặc **Check all** để xác minh các giá trị hiện tại.
 
-| Biến                         | Mục đích                                                                     |
-| ---------------------------- | ---------------------------------------------------------------------------- |
-| `DATABASE_URL`               | Kết nối PostgreSQL để kiểm tra trạng thái dịch vụ; Stage 3 không lưu dữ liệu |
-| `QDRANT_URL`                 | HTTP(S) endpoint Qdrant cho thư viện tham chiếu và kiểm tra kết nối          |
-| `QDRANT_API_KEY`             | API key Qdrant nếu instance yêu cầu                                          |
-| `QDRANT_COLLECTION`          | Collection tham chiếu; mặc định `transcript_translator_knowledge_v1`         |
-| `NINEROUTER_BASE_URL`        | Base URL 9router, kết thúc bằng `/v1`                                        |
-| `NINEROUTER_API_KEY`         | API key 9router                                                              |
-| `NINEROUTER_MODEL`           | Model dịch cue và trích xuất graph facts                                     |
-| `NINEROUTER_EMBEDDING_MODEL` | Model embedding cho thư viện; cần cho lập chỉ mục và RAG                     |
-| `NINEROUTER_STT_MODEL`       | Model nhận dạng lời nói, chỉ cần khi xử lý video bằng âm thanh               |
-| `NINEROUTER_MODELS_PATH`     | Đường dẫn kiểm tra model; mặc định `/v1/models`                              |
+Dịch phụ đề không cần cấu hình model speech-to-text; xử lý video bằng âm thanh thì cần model đó. Lập chỉ mục và RAG cần Qdrant cùng model embedding; graph extraction cần thêm model dịch. PostgreSQL chỉ được dùng để kiểm tra kết nối, không lưu dữ liệu thư viện.
 
-Luồng dịch phụ đề vẫn chạy khi chưa cấu hình `NINEROUTER_STT_MODEL`. Luồng nhận dạng âm thanh yêu cầu biến này; ứng dụng báo lỗi cấu hình nếu thiếu.
-
-Để lập chỉ mục hoặc dùng RAG, cần `QDRANT_URL`, `NINEROUTER_BASE_URL`, `NINEROUTER_API_KEY` và `NINEROUTER_EMBEDDING_MODEL`; graph extraction cần thêm `NINEROUTER_MODEL`. Nếu đổi embedding model, hãy đặt một `QDRANT_COLLECTION` mới và tải lại nguồn. Ứng dụng không tự xóa, di chuyển hoặc ghi đè collection hiện có.
+FFmpeg và FFprobe đều phải được cài đặt và có trên `PATH`. Tab **Connections** hiển thị trạng thái của cả hai và có nút mở trang tải FFmpeg chính thức khi thiếu một trong hai. Giá trị `.env` cũ không được nhập; hãy điền lại các cài đặt trong ứng dụng.
 
 ## Lệnh phát triển
 
