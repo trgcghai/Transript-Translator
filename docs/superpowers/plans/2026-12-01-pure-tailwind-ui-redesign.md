@@ -312,7 +312,7 @@ Inspect Translate, Knowledge, and Connections at the normal window size and a na
 
 The dev server started and returned HTTP 200. Interactive state and responsive visual inspection remain unverified because no GUI inspection tool is available in this terminal session.
 
-- [ ] **Step 3: Confirm unrelated user changes were preserved**
+- [x] **Step 3: Confirm unrelated user changes were preserved**
 
 Run: `git diff --check`
 
@@ -320,6 +320,6 @@ Run: `git status --short`
 
 Confirm `.env.example` remains deleted and the files from the existing commit `9ed217a` remain unchanged. Stage only renderer files changed by this redesign.
 
-- [ ] **Step 4: Commit the final cleanup only if needed**
+- [x] **Step 4: Commit the final cleanup only if needed**
 
 Do not create a catch-all commit if all changes were committed in Tasks 1–5. If final review requires a narrowly scoped fix, stage only the affected renderer file and use an imperative commit message without a co-author trailer.
