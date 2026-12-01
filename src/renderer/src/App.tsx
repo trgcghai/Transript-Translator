@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { sourceLanguageOptions } from '../../shared/video-types'
-import type {
-  VideoJobEvent,
-  VideoSessionSummary,
-  VideoSourceSelection
-} from '../../shared/video-types'
+import type { VideoSourceSelection } from '../../shared/video-types'
 import type {
   BatchJobEvent,
   BatchInspection,
@@ -42,9 +38,10 @@ import {
 import { ConnectionsTab } from '@renderer/components/connections-tab'
 import { KnowledgeTab } from '@renderer/components/knowledge/knowledge-tab'
 import { useKnowledgeLibrary } from '@renderer/hooks/use-knowledge-library'
+import { SingleVideoPanel } from '@renderer/components/translation/single-video-panel'
+import { useSingleVideoWorkflow } from '@renderer/hooks/use-single-video-workflow'
 
 function App(): React.JSX.Element {
-  const [video, setVideo] = useState<VideoSessionSummary | null>(null)
   const [batch, setBatch] = useState<BatchInspection | null>(null)
   const [batchOutput, setBatchOutput] = useState<{
     outputDirectoryId: string
@@ -56,35 +53,8 @@ function App(): React.JSX.Element {
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchQueueActive, setBatchQueueActive] = useState(false)
   const [batchQueueEvents, setBatchQueueEvents] = useState<BatchJobEvent[]>([])
-  const [selectedStream, setSelectedStream] = useState<number | null>(null)
-  const [selectedAudioStream, setSelectedAudioStream] = useState<number | null>(null)
-  const [sourceLanguage, setSourceLanguage] = useState('en')
-  const [targetLanguage, setTargetLanguage] = useState('')
-  const [output, setOutput] = useState<{ outputId: string; outputName: string } | null>(null)
-  const [job, setJob] = useState<VideoJobEvent | null>(null)
-  const [jobId, setJobId] = useState<string | null>(null)
-  const [subtitleConsent, setSubtitleConsent] = useState(false)
-  const [audioConsent, setAudioConsent] = useState(false)
-  const [workflowError, setWorkflowError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const jobIdRef = useRef<string | null>(null)
-  const lastEvents = useRef(new Map<string, VideoJobEvent>())
-
-  useEffect(
-    () =>
-      window.api.onVideoJobEvent((event) => {
-        lastEvents.current.set(event.jobId, event)
-        if (event.jobId !== jobIdRef.current) return
-        setJob(event)
-        if (['completed', 'failed', 'cancelled'].includes(event.phase)) {
-          setBusy(false)
-          if (event.phase === 'failed' || event.phase === 'cancelled') {
-            setWorkflowError(event.message ?? 'Processing failed.')
-          }
-        }
-      }),
-    []
-  )
+  const singleVideo = useSingleVideoWorkflow()
+  const setWorkflowError = singleVideo.setWorkflowError
 
   useEffect(
     () =>
@@ -96,29 +66,6 @@ function App(): React.JSX.Element {
   )
 
   const knowledge = useKnowledgeLibrary()
-
-  async function selectVideo(): Promise<void> {
-    setWorkflowError('')
-    try {
-      const selection = await window.api.selectVideo()
-      if (!selection) return
-      setVideo(selection)
-      setSelectedStream(selection.subtitles.find((stream) => stream.kind === 'text')?.index ?? null)
-      setSelectedAudioStream(
-        selection.audio.find((stream) => stream.isDefault)?.index ??
-          selection.audio[0]?.index ??
-          null
-      )
-      setOutput(null)
-      setJob(null)
-      setJobId(null)
-      jobIdRef.current = null
-      setSubtitleConsent(false)
-      setAudioConsent(false)
-    } catch (error) {
-      setWorkflowError(getErrorMessage(error, 'Could not select this video.'))
-    }
-  }
 
   async function chooseVideoFolder(): Promise<void> {
     setWorkflowError('')
@@ -225,53 +172,7 @@ function App(): React.JSX.Element {
     setBatchReadiness(null)
   }
 
-  async function chooseOutput(): Promise<void> {
-    if (!video || !targetLanguage.trim()) return
-    setWorkflowError('')
-    try {
-      setOutput(await window.api.chooseOutput(video.sessionId, targetLanguage))
-    } catch (error) {
-      setWorkflowError(getErrorMessage(error, 'Could not select an output file.'))
-    }
-  }
-
-  async function startTranslation(): Promise<void> {
-    if (!video || !output) return
-    const sourceMode = video.subtitles.some((stream) => stream.kind === 'text')
-      ? 'subtitle'
-      : 'audio'
-    if (sourceMode === 'subtitle' && (selectedStream === null || !subtitleConsent)) return
-    if (sourceMode === 'audio' && (selectedAudioStream === null || !audioConsent)) return
-    const source: VideoSourceSelection =
-      sourceMode === 'subtitle'
-        ? { kind: 'subtitle', streamIndex: selectedStream! }
-        : { kind: 'audio', streamIndex: selectedAudioStream!, sourceLanguage }
-    setWorkflowError('')
-    setBusy(true)
-    try {
-      const started = await window.api.startTranslation({
-        sessionId: video.sessionId,
-        source,
-        targetLanguage,
-        outputId: output.outputId,
-        audioConsent: sourceMode === 'audio' && audioConsent
-      })
-      jobIdRef.current = started.jobId
-      setJobId(started.jobId)
-      setJob(
-        lastEvents.current.get(started.jobId) ?? {
-          jobId: started.jobId,
-          phase: sourceMode === 'audio' ? 'extracting-audio' : 'extracting',
-          percent: 0
-        }
-      )
-    } catch (error) {
-      setBusy(false)
-      setWorkflowError(getErrorMessage(error, 'Could not start translation.'))
-    }
-  }
-
-  const translateActive = busy || batchQueueActive
+  const translateActive = singleVideo.busy || batchQueueActive
 
   return (
     <Tabs
@@ -679,253 +580,7 @@ function App(): React.JSX.Element {
               </section>
             </TabsContent>
             <TabsContent value="single" className="min-w-0">
-              <section
-                className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
-                aria-labelledby="video-heading"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h2 id="video-heading" className="text-lg font-semibold">
-                      Translate one video
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      Choose a video with subtitles or an audio track to transcribe.
-                    </p>
-                  </div>
-                  {video && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => void selectVideo()}
-                      disabled={busy || batchQueueActive}
-                    >
-                      Choose another video
-                    </Button>
-                  )}
-                </div>
-                {!video && (
-                  <Empty className="rounded-lg border border-dashed">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <FolderOpen aria-hidden="true" />
-                      </EmptyMedia>
-                      <EmptyTitle>No video selected</EmptyTitle>
-                      <EmptyDescription>
-                        Choose a video to select its subtitle or audio track and translation output.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button
-                        type="button"
-                        onClick={() => void selectVideo()}
-                        disabled={busy || batchQueueActive}
-                      >
-                        Choose video
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
-                )}
-                {video && (
-                  <div className="grid min-w-0 gap-4">
-                    <p className="wrap-break-word font-medium">{video.displayName}</p>
-                    <FieldGroup className="grid min-w-0 gap-4 md:grid-cols-2">
-                      {video.subtitles.some((stream) => stream.kind === 'text') ? (
-                        <>
-                          <SelectField
-                            id="single-subtitle-track"
-                            name="single-subtitle-track"
-                            label="Subtitle track"
-                            value={String(selectedStream ?? '')}
-                            options={video.subtitles.map((stream) => ({
-                              value: String(stream.index),
-                              label: `${stream.language ?? 'Unknown language'} · ${stream.title ?? stream.codec}${stream.kind !== 'text' ? ' (unsupported)' : ''}`,
-                              disabled: stream.kind !== 'text'
-                            }))}
-                            onValueChange={(value) => {
-                              setSelectedStream(Number(value))
-                              setSubtitleConsent(false)
-                            }}
-                          />
-                          <TextField
-                            id="single-target-language"
-                            name="single-target-language"
-                            label="Target language"
-                            value={targetLanguage}
-                            onChange={(value) => {
-                              setTargetLanguage(value)
-                              setOutput(null)
-                            }}
-                            placeholder="e.g. Vietnamese"
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full justify-between md:col-span-2"
-                            onClick={() => void chooseOutput()}
-                            disabled={!targetLanguage.trim() || busy || batchQueueActive}
-                          >
-                            {output?.outputName ?? 'Choose output file'}
-                          </Button>
-                          {output && (
-                            <div className="md:col-span-2">
-                              <ConsentField
-                                id="single-subtitle-consent"
-                                name="single-subtitle-consent"
-                                checked={subtitleConsent}
-                                onCheckedChange={setSubtitleConsent}
-                              >
-                                Send subtitle text and any retrieved reference passages to 9router
-                                for translation. The video and audio stay on this computer.
-                              </ConsentField>
-                            </div>
-                          )}
-                          <div className="flex flex-wrap gap-2 md:col-span-2">
-                            <Button
-                              type="button"
-                              onClick={() => void startTranslation()}
-                              disabled={!output || !subtitleConsent || busy || batchQueueActive}
-                            >
-                              Translate video
-                            </Button>
-                            {busy && jobId && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => void window.api.cancelTranslation(jobId)}
-                              >
-                                Cancel
-                              </Button>
-                            )}
-                          </div>
-                        </>
-                      ) : video.audio.length === 0 ? (
-                        <p className="text-destructive">
-                          No supported text subtitles or audio tracks were found in this video.
-                        </p>
-                      ) : (
-                        <>
-                          <p className="text-muted-foreground md:col-span-2">
-                            No supported text subtitle track was found. Choose the spoken audio
-                            track and language for transcription.
-                          </p>
-                          <SelectField
-                            id="single-audio-track"
-                            name="single-audio-track"
-                            label="Audio track for transcription"
-                            value={String(selectedAudioStream ?? '')}
-                            options={video.audio.map((stream) => ({
-                              value: String(stream.index),
-                              label: `${stream.language ?? 'Unknown language'} · ${stream.title ?? stream.codec}${stream.channels ? ` · ${stream.channels} channels` : ''}${stream.isDefault ? ' · default' : ''}`
-                            }))}
-                            onValueChange={(value) => {
-                              setSelectedAudioStream(Number(value))
-                              setAudioConsent(false)
-                            }}
-                          />
-                          <SelectField
-                            id="single-source-language"
-                            name="single-source-language"
-                            label="Spoken source language"
-                            value={sourceLanguage}
-                            options={sourceLanguageOptions.map((language) => ({
-                              value: language.code,
-                              label: language.name
-                            }))}
-                            onValueChange={(value) => {
-                              setSourceLanguage(value)
-                              setAudioConsent(false)
-                            }}
-                          />
-                          <TextField
-                            id="single-audio-target-language"
-                            name="single-audio-target-language"
-                            label="Target language"
-                            value={targetLanguage}
-                            onChange={(value) => {
-                              setTargetLanguage(value)
-                              setOutput(null)
-                            }}
-                            placeholder="e.g. Vietnamese"
-                          />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="w-full justify-between md:col-span-2"
-                            onClick={() => void chooseOutput()}
-                            disabled={!targetLanguage.trim() || busy || batchQueueActive}
-                          >
-                            {output?.outputName ?? 'Choose output file'}
-                          </Button>
-                          {output && (
-                            <div className="md:col-span-2">
-                              <ConsentField
-                                id="single-audio-consent"
-                                name="single-audio-consent"
-                                checked={audioConsent}
-                                onCheckedChange={setAudioConsent}
-                              >
-                                Send audio from the selected track to 9router for transcription. The
-                                temporary audio file is deleted when transcription finishes. The
-                                transcript and any retrieved reference passages may also be sent to
-                                9router for translation; the video stays on this computer.
-                              </ConsentField>
-                            </div>
-                          )}
-                          <div className="flex flex-wrap gap-2 md:col-span-2">
-                            <Button
-                              type="button"
-                              onClick={() => void startTranslation()}
-                              disabled={!output || !audioConsent || busy || batchQueueActive}
-                            >
-                              Transcribe and translate
-                            </Button>
-                            {busy && jobId && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => void window.api.cancelTranslation(jobId)}
-                              >
-                                Cancel
-                              </Button>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </FieldGroup>
-                  </div>
-                )}
-                {job && (
-                  <Card className="min-w-0" role="status" aria-live="polite">
-                    <CardContent className="grid min-w-0 gap-3">
-                      <Badge variant={job.phase === 'failed' ? 'destructive' : 'secondary'}>
-                        {job.phase.replaceAll('-', ' ')}
-                      </Badge>
-                      <p>
-                        {job.phase === 'completed'
-                          ? `Completed: ${job.outputName}`
-                          : `Status: ${job.phase.replaceAll('-', ' ')}${job.percent !== undefined ? ` (${job.percent}%)` : ''}`}
-                      </p>
-                      {job.percent !== undefined && (
-                        <Progress value={job.percent} aria-label="Translation progress" />
-                      )}
-                    </CardContent>
-                  </Card>
-                )}
-                {job?.phase === 'completed' && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void window.api.openOutput(job.jobId)}
-                  >
-                    Reveal output
-                  </Button>
-                )}
-                {workflowError && (
-                  <p className="text-destructive" role="alert">
-                    {workflowError}
-                  </p>
-                )}
-              </section>
+              <SingleVideoPanel model={singleVideo} batchQueueActive={batchQueueActive} />
             </TabsContent>
           </Tabs>
         </div>
