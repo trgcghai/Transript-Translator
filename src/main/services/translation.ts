@@ -9,6 +9,10 @@ interface TranslationResponse {
   translations?: Array<{ id: number; text: string }>
 }
 
+function isJsonContentType(contentType: string): boolean {
+  return /^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json$/i.test(contentType)
+}
+
 function parseTranslation(content: unknown): TranslationResponse {
   if (typeof content !== 'string') throw new Error('9router returned an invalid cue response.')
   try {
@@ -42,6 +46,7 @@ async function translateBatch(
     body: JSON.stringify({
       model,
       temperature: 0.2,
+      stream: false,
       messages: [
         {
           role: 'system',
@@ -62,13 +67,27 @@ async function translateBatch(
     throw new Error(`9router request failed (${response.status}).`)
   }
 
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+  if (contentType === 'text/event-stream') {
+    throw new Error('9router returned a streaming response; expected JSON.')
+  }
+  if (contentType && !isJsonContentType(contentType)) {
+    throw new Error('9router returned an unsupported response format; expected JSON.')
+  }
+
   let body: { choices?: Array<{ message?: { content?: unknown } }> }
   try {
     body = (await response.json()) as typeof body
-  } catch {
-    throw new Error('9router returned an invalid response.')
+  } catch (error) {
+    throw new Error('9router returned invalid JSON for the chat completion response.', {
+      cause: error
+    })
   }
-  const parsed = parseTranslation(body.choices?.[0]?.message?.content)
+  const content = body.choices?.[0]?.message?.content
+  if (typeof content !== 'string') {
+    throw new Error('9router returned an invalid chat completion response.')
+  }
+  const parsed = parseTranslation(content)
   if (!Array.isArray(parsed.translations)) throw new Error('9router returned invalid cue IDs.')
 
   const expectedIds = new Set(cues.map((cue) => cue.id))

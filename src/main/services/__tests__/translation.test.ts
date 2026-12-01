@@ -79,6 +79,85 @@ describe('translateCues', () => {
     expect(request.messages[1].content).toContain('The cloud-bridge means mây cầu.')
   })
 
+  it('explicitly requests a non-streaming response', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(response([{ id: 1, text: 'Bonjour' }]))
+    globalThis.fetch = fetchMock
+
+    await translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+
+    const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      stream?: boolean
+    }
+    expect(request.stream).toBe(false)
+  })
+
+  it('reports an SSE response as a protocol mismatch', async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('data: {"choices":[]}\n\n', {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream' }
+      })
+    )
+
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router returned a streaming response; expected JSON.')
+  })
+
+  it('reports other declared non-JSON responses as a protocol mismatch', async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('private provider response', {
+        status: 200,
+        headers: { 'content-type': 'text/plain' }
+      })
+    )
+
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router returned an unsupported response format; expected JSON.')
+  })
+
+  it('reports a missing completion envelope separately from invalid cue JSON', async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('{"choices":[]}', {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    )
+
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router returned an invalid chat completion response.')
+  })
+
+  it('reports malformed top-level JSON without exposing its body', async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response('private provider response', {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    )
+
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router returned invalid JSON for the chat completion response.')
+  })
+
+  it('reports invalid translation JSON separately from an invalid completion envelope', async () => {
+    globalThis.fetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'not JSON' } }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' }
+      })
+    )
+
+    await expect(
+      translateCues(connectionSettings, cues(1), 'French', new AbortController().signal)
+    ).rejects.toThrow('9router returned an invalid cue response.')
+  })
+
   it('doesNotAddRagPromptWhenLibraryIsEmpty', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
