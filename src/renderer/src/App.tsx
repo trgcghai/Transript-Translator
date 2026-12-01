@@ -764,11 +764,16 @@ function App(): React.JSX.Element {
                             {batchReadiness.entries.map((item) => (
                               <li className="grid min-w-0 gap-2 py-3" key={item.entryId}>
                                 <strong className="break-words">{item.displayName}</strong>
-                                <span className="break-words text-sm text-muted-foreground">
-                                  {item.eligible
-                                    ? `Ready · ${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
-                                    : item.reason}
-                                </span>
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                  <Badge variant={item.eligible ? 'secondary' : 'outline'}>
+                                    {item.eligible ? 'Ready' : 'Skipped'}
+                                  </Badge>
+                                  <span className="break-words text-sm text-muted-foreground">
+                                    {item.eligible
+                                      ? `${item.sourceLabel} → ${item.targetLanguage} · ${item.outputName}`
+                                      : item.reason}
+                                  </span>
+                                </div>
                                 {item.overwriteRequired && (
                                   <ConsentField
                                     id={`batch-overwrite-${item.entryId}`}
@@ -853,14 +858,20 @@ function App(): React.JSX.Element {
                                   {batch?.entries.find((entry) => entry.entryId === event.entryId)
                                     ?.displayName ?? event.entryId}
                                 </strong>
-                                <span>
-                                  {event.phase === 'queued'
-                                    ? 'Queued'
-                                    : event.phase.replaceAll('-', ' ')}
-                                  {event.percent !== undefined ? ` · ${event.percent}%` : ''}
-                                  {event.message ? ` · ${event.message}` : ''}
-                                  {event.outputName ? ` · ${event.outputName}` : ''}
-                                </span>
+                                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                  <Badge
+                                    variant={event.phase === 'failed' ? 'destructive' : 'secondary'}
+                                  >
+                                    {event.phase === 'queued'
+                                      ? 'Queued'
+                                      : event.phase.replaceAll('-', ' ')}
+                                  </Badge>
+                                  <span className="break-words text-sm text-muted-foreground">
+                                    {event.percent !== undefined ? `${event.percent}%` : ''}
+                                    {event.message ? ` · ${event.message}` : ''}
+                                    {event.outputName ? ` · ${event.outputName}` : ''}
+                                  </span>
+                                </div>
                                 {event.percent !== undefined && (
                                   <Progress
                                     value={event.percent}
