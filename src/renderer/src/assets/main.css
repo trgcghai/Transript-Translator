@@ -144,7 +144,7 @@ body {
   min-height: 100vh;
 }
 
-.app-shell {
+/* .app-shell {
   display: flex;
   width: 100%;
   min-height: 100vh;
@@ -737,4 +737,4 @@ body {
     flex: 1 1 50%;
     min-width: 0;
   }
-}
+} */
