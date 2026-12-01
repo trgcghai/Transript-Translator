@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-export interface SubtitleVideoFixture {
+export interface VideoFixture {
   inputPath: string
   outputPath: string
 }
@@ -22,7 +22,7 @@ export async function assertMediaToolsAvailable(): Promise<void> {
   }
 }
 
-export async function createSubtitleVideoFixture(directory: string): Promise<SubtitleVideoFixture> {
+export async function createSubtitleVideoFixture(directory: string): Promise<VideoFixture> {
   await assertMediaToolsAvailable()
   await mkdir(directory, { recursive: true })
   const subtitlePath = join(directory, 'source.srt')
@@ -47,6 +47,37 @@ export async function createSubtitleVideoFixture(directory: string): Promise<Sub
     'mpeg4',
     '-c:s',
     'srt',
+    '-shortest',
+    inputPath
+  ])
+  return { inputPath, outputPath }
+}
+
+export async function createAudioVideoFixture(directory: string): Promise<VideoFixture> {
+  await assertMediaToolsAvailable()
+  await mkdir(directory, { recursive: true })
+  const inputPath = join(directory, 'audio-input.mkv')
+  const outputPath = join(directory, 'audio-output.mkv')
+  await execFileAsync('ffmpeg', [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=black:s=64x64:d=2',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=440:duration=2',
+    '-map',
+    '0:v:0',
+    '-map',
+    '1:a:0',
+    '-c:v',
+    'mpeg4',
+    '-c:a',
+    'aac',
     '-shortest',
     inputPath
   ])
