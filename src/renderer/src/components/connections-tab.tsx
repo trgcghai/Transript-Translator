@@ -19,6 +19,7 @@ import { Field, FieldGroup, FieldLabel } from '@renderer/components/ui/field'
 import { Input } from '@renderer/components/ui/input'
 import { RefreshCw } from 'lucide-react'
 import { cn } from 'cn'
+import { getErrorMessage } from '@renderer/lib/errors'
 
 interface SettingDefinition {
   key: keyof ConnectionSettings
@@ -210,8 +211,7 @@ export function ConnectionsTab(): React.JSX.Element {
       })
       .catch((error: unknown) => {
         if (!active) return
-        const message =
-          error instanceof Error ? error.message : 'Could not load encrypted connection settings.'
+        const message = getErrorMessage(error, 'Could not load encrypted connection settings.')
         setLoadError(message)
         setSaveError(message)
       })
@@ -237,8 +237,7 @@ export function ConnectionsTab(): React.JSX.Element {
         })
         .catch((error: unknown) => {
           if (!active) return
-          const message =
-            error instanceof Error ? error.message : 'Could not save connection settings.'
+          const message = getErrorMessage(error, 'Could not save connection settings.')
           setSaveError(message)
         })
     }, 500)
@@ -260,9 +259,7 @@ export function ConnectionsTab(): React.JSX.Element {
     } catch (error) {
       setMediaResult(null)
       setMediaState('error')
-      setMediaMessage(
-        error instanceof Error ? error.message : 'Could not check FFmpeg and FFprobe.'
-      )
+      setMediaMessage(getErrorMessage(error, 'Could not check FFmpeg and FFprobe.'))
     }
   }, [])
 

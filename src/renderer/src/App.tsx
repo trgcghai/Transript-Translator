@@ -49,6 +49,7 @@ import { Progress } from '@renderer/components/ui/progress'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { cn } from 'cn'
+import { getErrorMessage } from '@renderer/lib/errors'
 import {
   Select,
   SelectContent,
@@ -203,9 +204,7 @@ function App(): React.JSX.Element {
       setKnowledgeSources(await window.api.listKnowledgeSources())
       setKnowledgeError('')
     } catch (error) {
-      setKnowledgeError(
-        error instanceof Error ? error.message : 'Could not load the reference library.'
-      )
+      setKnowledgeError(getErrorMessage(error, 'Could not load the reference library.'))
     } finally {
       setKnowledgeLoading(false)
     }
@@ -287,9 +286,7 @@ function App(): React.JSX.Element {
       }
     } catch (error) {
       setKnowledgeBusy(false)
-      setKnowledgeError(
-        error instanceof Error ? error.message : 'Could not upload reference files.'
-      )
+      setKnowledgeError(getErrorMessage(error, 'Could not upload reference files.'))
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = ''
     }
@@ -304,9 +301,7 @@ function App(): React.JSX.Element {
       await window.api.deleteKnowledgeSource(source.sourceId)
       await refreshKnowledgeSources()
     } catch (error) {
-      setKnowledgeError(
-        error instanceof Error ? error.message : 'Could not delete this reference source.'
-      )
+      setKnowledgeError(getErrorMessage(error, 'Could not delete this reference source.'))
     } finally {
       setKnowledgeBusy(false)
     }
@@ -331,7 +326,7 @@ function App(): React.JSX.Element {
       setSubtitleConsent(false)
       setAudioConsent(false)
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : 'Could not select this video.')
+      setWorkflowError(getErrorMessage(error, 'Could not select this video.'))
     }
   }
 
@@ -371,7 +366,7 @@ function App(): React.JSX.Element {
         })
       )
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : 'Could not inspect this folder.')
+      setWorkflowError(getErrorMessage(error, 'Could not inspect this folder.'))
     }
   }
 
@@ -383,9 +378,7 @@ function App(): React.JSX.Element {
       setBatchOutput(selected)
       setBatchReadiness(null)
     } catch (error) {
-      setWorkflowError(
-        error instanceof Error ? error.message : 'Could not select an output folder.'
-      )
+      setWorkflowError(getErrorMessage(error, 'Could not select an output folder.'))
     }
   }
 
@@ -402,7 +395,7 @@ function App(): React.JSX.Element {
         })
       )
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : 'Could not review this batch.')
+      setWorkflowError(getErrorMessage(error, 'Could not review this batch.'))
     } finally {
       setBatchBusy(false)
     }
@@ -419,7 +412,7 @@ function App(): React.JSX.Element {
       await window.api.startVideoBatch(batch.batchId)
     } catch (error) {
       setBatchQueueActive(false)
-      setWorkflowError(error instanceof Error ? error.message : 'Could not start this batch.')
+      setWorkflowError(getErrorMessage(error, 'Could not start this batch.'))
     }
   }
 
@@ -429,7 +422,7 @@ function App(): React.JSX.Element {
       await window.api.stopVideoBatch(batch.batchId)
       setBatchQueueActive(false)
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : 'Could not stop this batch.')
+      setWorkflowError(getErrorMessage(error, 'Could not stop this batch.'))
     }
   }
 
@@ -448,7 +441,7 @@ function App(): React.JSX.Element {
     try {
       setOutput(await window.api.chooseOutput(video.sessionId, targetLanguage))
     } catch (error) {
-      setWorkflowError(error instanceof Error ? error.message : 'Could not select an output file.')
+      setWorkflowError(getErrorMessage(error, 'Could not select an output file.'))
     }
   }
 
@@ -484,7 +477,7 @@ function App(): React.JSX.Element {
       )
     } catch (error) {
       setBusy(false)
-      setWorkflowError(error instanceof Error ? error.message : 'Could not start translation.')
+      setWorkflowError(getErrorMessage(error, 'Could not start translation.'))
     }
   }
 
