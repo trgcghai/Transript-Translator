@@ -59,7 +59,9 @@ pnpm dev
 pnpm typecheck
 pnpm lint
 pnpm test
+pnpm test:e2e
 pnpm build
 ```
 
 `pnpm build` kiểm tra TypeScript cho Electron và renderer rồi tạo bản build trong `out/`.
+`pnpm test:e2e` build ứng dụng và chạy E2E Playwright cục bộ; cần FFmpeg và FFprobe trên `PATH`, không cần thông tin đăng nhập dịch vụ thật.

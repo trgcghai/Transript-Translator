@@ -29,6 +29,7 @@
 
 - Modify: `package.json`
 - Modify: `pnpm-lock.yaml`
+- Modify: `vitest.config.mts`
 - Create: `playwright.config.ts`
 - Create: `tsconfig.e2e.json`
 - Modify: `.gitignore`
@@ -124,6 +125,8 @@ In `package.json`, add:
 
 Preserve all other scripts. Add `test-results/` to `.gitignore`.
 
+The default `pnpm test` command initially crashes on Windows with Vitest's configured `threads` pool (exit code `-1073741819`), while `pnpm exec vitest run --pool=forks` passes. Change `pool` to `'forks'` in `vitest.config.mts` and verify `pnpm test` itself passes; keep the existing `maxWorkers: 1`.
+
 - [ ] **Step 6: Run the app-launch smoke test**
 
 Run:
@@ -138,7 +141,7 @@ Expected: the Electron window opens and the `Translate one video` heading is vis
 - [ ] **Step 7: Commit the runner foundation**
 
 ```powershell
-git add -- package.json pnpm-lock.yaml playwright.config.ts tsconfig.e2e.json .gitignore e2e\video-translation.spec.ts
+git add -- package.json pnpm-lock.yaml playwright.config.ts tsconfig.e2e.json vitest.config.mts .gitignore e2e\video-translation.spec.ts
 git commit -m "test: add Playwright Electron test runner"
 ```
 
