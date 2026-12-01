@@ -114,25 +114,6 @@ export function useConnections() {
     setRevealed((current) => ({ ...current, [key]: !current[key] }))
   }
 
-  async function checkConnection(service: ConnectionService): Promise<void> {
-    setCheckingServices((current) => (current.includes(service) ? current : [...current, service]))
-    setStatuses((current) => ({
-      ...current,
-      [service]: { service, state: 'checking', message: 'Checking connection…' }
-    }))
-    try {
-      const status = await window.api.checkConnection(service, draft)
-      setStatuses((current) => ({ ...current, [service]: status }))
-    } catch {
-      setStatuses((current) => ({
-        ...current,
-        [service]: { service, state: 'error', message: 'Connection check failed.' }
-      }))
-    } finally {
-      setCheckingServices((current) => current.filter((item) => item !== service))
-    }
-  }
-
   async function checkAllConnections(): Promise<void> {
     setCheckingAll(true)
     setCheckingServices(['postgres', 'qdrant', 'ninerouter'])
@@ -201,7 +182,6 @@ export function useConnections() {
     mediaNeedsInstall,
     updateSetting,
     toggleReveal,
-    checkConnection,
     checkAllConnections,
     checkMediaTools,
     openDownloadPage

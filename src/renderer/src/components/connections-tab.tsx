@@ -88,7 +88,6 @@ export function ConnectionsTab(): React.JSX.Element {
     mediaNeedsInstall,
     updateSetting,
     toggleReveal,
-    checkConnection,
     checkAllConnections,
     checkMediaTools,
     openDownloadPage
@@ -134,14 +133,11 @@ export function ConnectionsTab(): React.JSX.Element {
             key={group.service}
             group={group}
             status={statuses[group.service]}
-            isChecking={checkingServices.includes(group.service)}
-            checkingAll={checkingAll}
             draft={draft}
             revealed={revealed}
             disabled={disabled}
             onUpdateSetting={updateSetting}
             onToggleReveal={toggleReveal}
-            onCheckConnection={(service) => void checkConnection(service)}
           />
         ))}
       </div>
