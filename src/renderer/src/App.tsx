@@ -489,21 +489,37 @@ function App(): React.JSX.Element {
   const translateActive = busy || batchQueueActive
 
   return (
-    <Tabs defaultValue="translate" className="app-shell">
-      <header className="app-header">
-        <TabsList variant="line" className="top-tabs">
-          <TabsTrigger value="translate">
+    <Tabs
+      defaultValue="translate"
+      className="isolate flex h-dvh min-w-0 flex-col gap-0 overflow-hidden bg-background antialiased"
+    >
+      <header className="shrink-0 border-b bg-background px-4 py-3 sm:px-6">
+        <TabsList className="h-10 w-fit max-w-full gap-1 p-1">
+          <TabsTrigger
+            value="translate"
+            className="min-w-0 px-3 py-2 data-[state=active]:bg-background data-[state=active]:text-foreground"
+          >
             Translate
             {translateActive && <Badge variant="secondary">Active</Badge>}
           </TabsTrigger>
-          <TabsTrigger value="knowledge">Knowledge</TabsTrigger>
-          <TabsTrigger value="connections">Connections</TabsTrigger>
+          <TabsTrigger
+            value="knowledge"
+            className="min-w-0 px-3 py-2 data-[state=active]:bg-background data-[state=active]:text-foreground"
+          >
+            Knowledge
+          </TabsTrigger>
+          <TabsTrigger
+            value="connections"
+            className="min-w-0 px-3 py-2 data-[state=active]:bg-background data-[state=active]:text-foreground"
+          >
+            Connections
+          </TabsTrigger>
         </TabsList>
       </header>
-      <TabsContent value="connections" className="app-content">
+      <TabsContent value="connections" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <ConnectionsTab />
       </TabsContent>
-      <TabsContent value="translate" className="app-content">
+      <TabsContent value="translate" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="tab-page">
           <div className="tab-heading">
             <h1>Translate videos</h1>
@@ -1069,7 +1085,7 @@ function App(): React.JSX.Element {
           </Tabs>
         </div>
       </TabsContent>
-      <TabsContent value="knowledge" className="app-content">
+      <TabsContent value="knowledge" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="tab-page">
           <div className="tab-heading">
             <h1>Knowledge library</h1>
