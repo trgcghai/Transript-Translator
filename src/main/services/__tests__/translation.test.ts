@@ -68,6 +68,7 @@ describe('translateCues', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization')).toBe(
       'Bearer test-key'
     )
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('accept')).toBe('application/json')
     const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
       model: string
       messages: Array<{ role: string; content: string }>

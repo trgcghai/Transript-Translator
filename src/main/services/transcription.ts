@@ -67,12 +67,13 @@ export async function transcribeAudio(
     throw new Error(`9router transcription failed (${response.status}).`)
   }
 
-  const srt = await readLimitedText(response)
-  if (!srt.trim()) throw new Error('9router returned an empty transcription.')
   const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
   if (contentType === 'text/event-stream' || (contentType && isJsonContentType(contentType))) {
+    await response.body?.cancel()
     throw new Error('9router returned an invalid SRT transcription.')
   }
+  const srt = await readLimitedText(response)
+  if (!srt.trim()) throw new Error('9router returned an empty transcription.')
   try {
     if (!parseSrt(srt).length) throw new Error('The transcription contains no cues.')
   } catch (error) {

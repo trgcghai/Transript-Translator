@@ -41,7 +41,11 @@ async function translateBatch(
     : ''
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      Accept: 'application/json',
+      'Content-Type': 'application/json'
+    },
     signal,
     body: JSON.stringify({
       model,
@@ -69,9 +73,11 @@ async function translateBatch(
 
   const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
   if (contentType === 'text/event-stream') {
+    await response.body?.cancel()
     throw new Error('9router returned a streaming response; expected JSON.')
   }
   if (contentType && !isJsonContentType(contentType)) {
+    await response.body?.cancel()
     throw new Error('9router returned an unsupported response format; expected JSON.')
   }
 
