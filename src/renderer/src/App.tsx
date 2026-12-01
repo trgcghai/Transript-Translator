@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sourceLanguageOptions } from '../../shared/video-types'
-import type { KnowledgeJobEvent, KnowledgeSource } from '../../shared/knowledge-types'
-import { readKnowledgeFileSelection } from '../../shared/knowledge-upload-limits'
 import type {
   VideoJobEvent,
   VideoSessionSummary,
@@ -13,7 +11,7 @@ import type {
   BatchReadiness,
   BatchVideoSelection
 } from '../../shared/video-types'
-import { BookOpen, FolderOpen, RefreshCw, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
 import {
   Card,
@@ -33,20 +31,8 @@ import {
   EmptyTitle
 } from '@renderer/components/ui/empty'
 import { FieldGroup } from '@renderer/components/ui/field'
-import { Input } from '@renderer/components/ui/input'
-import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle
-} from '@renderer/components/ui/item'
 import { Progress } from '@renderer/components/ui/progress'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
-import { Spinner } from '@renderer/components/ui/spinner'
-import { cn } from 'cn'
 import { getErrorMessage } from '@renderer/lib/errors'
 import {
   ConsentField,
@@ -54,6 +40,8 @@ import {
   TextField
 } from '@renderer/components/translation/workflow-fields'
 import { ConnectionsTab } from '@renderer/components/connections-tab'
+import { KnowledgeTab } from '@renderer/components/knowledge/knowledge-tab'
+import { useKnowledgeLibrary } from '@renderer/hooks/use-knowledge-library'
 
 function App(): React.JSX.Element {
   const [video, setVideo] = useState<VideoSessionSummary | null>(null)
@@ -79,32 +67,8 @@ function App(): React.JSX.Element {
   const [audioConsent, setAudioConsent] = useState(false)
   const [workflowError, setWorkflowError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [knowledgeSources, setKnowledgeSources] = useState<KnowledgeSource[]>([])
-  const [knowledgeEvents, setKnowledgeEvents] = useState<KnowledgeJobEvent[]>([])
-  const [knowledgeJobId, setKnowledgeJobId] = useState<string | null>(null)
-  const [knowledgeLoading, setKnowledgeLoading] = useState(false)
-  const [knowledgeBusy, setKnowledgeBusy] = useState(false)
-  const [knowledgeConsent, setKnowledgeConsent] = useState(false)
-  const [knowledgeError, setKnowledgeError] = useState('')
-  const [dropActive, setDropActive] = useState(false)
-  const fileInputRef = useRef<HTMLInputElement>(null)
-  const activeKnowledgeJobId = useRef<string | null>(null)
-  const expectedKnowledgeFiles = useRef(0)
-  const eventsByKnowledgeJob = useRef(new Map<string, KnowledgeJobEvent[]>())
   const jobIdRef = useRef<string | null>(null)
   const lastEvents = useRef(new Map<string, VideoJobEvent>())
-
-  const refreshKnowledgeSources = useCallback(async (): Promise<void> => {
-    setKnowledgeLoading(true)
-    try {
-      setKnowledgeSources(await window.api.listKnowledgeSources())
-      setKnowledgeError('')
-    } catch (error) {
-      setKnowledgeError(getErrorMessage(error, 'Could not load the reference library.'))
-    } finally {
-      setKnowledgeLoading(false)
-    }
-  }, [])
 
   useEffect(
     () =>
@@ -131,77 +95,7 @@ function App(): React.JSX.Element {
     []
   )
 
-  useEffect(() => {
-    void Promise.resolve().then(refreshKnowledgeSources)
-    return window.api.onKnowledgeJobEvent((event) => {
-      const events = eventsByKnowledgeJob.current.get(event.jobId) ?? []
-      events.push(event)
-      eventsByKnowledgeJob.current.set(event.jobId, events)
-      if (event.jobId !== activeKnowledgeJobId.current) return
-      setKnowledgeEvents([...events])
-      if (['completed', 'duplicate', 'failed', 'cancelled'].includes(event.phase)) {
-        const terminalCount = events.filter((item) =>
-          ['completed', 'duplicate', 'failed', 'cancelled'].includes(item.phase)
-        ).length
-        if (terminalCount >= expectedKnowledgeFiles.current) {
-          setKnowledgeBusy(false)
-          activeKnowledgeJobId.current = null
-          setKnowledgeJobId(null)
-          void refreshKnowledgeSources()
-        }
-      }
-    })
-  }, [refreshKnowledgeSources])
-
-  async function ingestKnowledgeFiles(files: FileList | File[]): Promise<void> {
-    const selected = Array.from(files)
-    if (selected.length === 0) return
-    if (!knowledgeConsent) {
-      setKnowledgeError('Confirm the reference-library data disclosure before uploading.')
-      return
-    }
-    setKnowledgeBusy(true)
-    setKnowledgeError('')
-    setKnowledgeEvents([])
-    expectedKnowledgeFiles.current = selected.length
-    try {
-      const uploads = await readKnowledgeFileSelection(selected)
-      const started = await window.api.ingestKnowledgeFiles(uploads)
-      activeKnowledgeJobId.current = started.jobId
-      setKnowledgeJobId(started.jobId)
-      const queuedEvents = eventsByKnowledgeJob.current.get(started.jobId) ?? []
-      setKnowledgeEvents([...queuedEvents])
-      const terminalCount = queuedEvents.filter((event) =>
-        ['completed', 'duplicate', 'failed', 'cancelled'].includes(event.phase)
-      ).length
-      if (terminalCount >= expectedKnowledgeFiles.current) {
-        setKnowledgeBusy(false)
-        activeKnowledgeJobId.current = null
-        setKnowledgeJobId(null)
-        void refreshKnowledgeSources()
-      }
-    } catch (error) {
-      setKnowledgeBusy(false)
-      setKnowledgeError(getErrorMessage(error, 'Could not upload reference files.'))
-    } finally {
-      if (fileInputRef.current) fileInputRef.current.value = ''
-    }
-  }
-
-  async function deleteKnowledgeSource(source: KnowledgeSource): Promise<void> {
-    if (!window.confirm(`Delete “${source.displayName}” and its indexed knowledge from Qdrant?`))
-      return
-    setKnowledgeBusy(true)
-    setKnowledgeError('')
-    try {
-      await window.api.deleteKnowledgeSource(source.sourceId)
-      await refreshKnowledgeSources()
-    } catch (error) {
-      setKnowledgeError(getErrorMessage(error, 'Could not delete this reference source.'))
-    } finally {
-      setKnowledgeBusy(false)
-    }
-  }
+  const knowledge = useKnowledgeLibrary()
 
   async function selectVideo(): Promise<void> {
     setWorkflowError('')
@@ -1037,204 +931,7 @@ function App(): React.JSX.Element {
         </div>
       </TabsContent>
       <TabsContent value="knowledge" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <div className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-6">
-          <div className="grid gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">Knowledge library</h1>
-            <p className="text-sm text-muted-foreground">
-              Manage reference material used to guide translations.
-            </p>
-          </div>
-          <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-            <Card className="min-w-0">
-              <CardHeader>
-                <CardTitle>Add references</CardTitle>
-                <CardDescription>
-                  Upload terminology and style references for future translations.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid min-w-0 gap-4">
-                <div
-                  className={cn(
-                    'grid justify-items-center gap-3 rounded-lg border border-dashed p-6 text-center transition-colors',
-                    dropActive && 'border-primary bg-accent'
-                  )}
-                  onDragOver={(event) => {
-                    event.preventDefault()
-                    setDropActive(true)
-                  }}
-                  onDragLeave={() => setDropActive(false)}
-                  onDrop={(event) => {
-                    event.preventDefault()
-                    setDropActive(false)
-                    void ingestKnowledgeFiles(event.dataTransfer.files)
-                  }}
-                >
-                  <Upload aria-hidden="true" />
-                  <p className="font-medium">Drop reference files here</p>
-                  <span className="text-sm text-muted-foreground">
-                    TXT, Markdown, text-based PDF, or DOCX · 25 MiB per file · 10 files per batch
-                  </span>
-                  <Input
-                    ref={fileInputRef}
-                    className="hidden"
-                    type="file"
-                    name="reference-files"
-                    aria-label="Reference files"
-                    accept=".txt,.md,.pdf,.docx"
-                    multiple
-                    onChange={(event) => void ingestKnowledgeFiles(event.currentTarget.files ?? [])}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={knowledgeBusy}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    Choose reference files
-                  </Button>
-                </div>
-                <Alert role="note">
-                  <ShieldCheck aria-hidden="true" />
-                  <AlertTitle>How reference files are used</AlertTitle>
-                  <AlertDescription>
-                    Extracted text is sent to 9router for graph extraction and embeddings. Derived
-                    chunks, facts, and vectors are stored in Qdrant until you delete the indexed
-                    source. Original files are temporary and removed after indexing.
-                  </AlertDescription>
-                </Alert>
-                <ConsentField
-                  id="knowledge-consent"
-                  name="knowledge-consent"
-                  checked={knowledgeConsent}
-                  disabled={knowledgeBusy}
-                  onCheckedChange={setKnowledgeConsent}
-                >
-                  I understand how reference files are processed and stored.
-                </ConsentField>
-                {knowledgeBusy && (
-                  <div
-                    className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    <Spinner aria-hidden="true" />
-                    <span>
-                      {knowledgeJobId
-                        ? 'Reference indexing is queued or running.'
-                        : 'Updating the reference library…'}
-                    </span>
-                    {knowledgeJobId && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void window.api.cancelKnowledgeIngestion(knowledgeJobId)}
-                      >
-                        Cancel indexing
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {knowledgeEvents.length > 0 && (
-                  <ItemGroup className="divide-y" aria-live="polite">
-                    {knowledgeEvents.map((event, index) => (
-                      <Item
-                        key={`${event.jobId}-${index}`}
-                        variant="muted"
-                        size="sm"
-                        role="listitem"
-                      >
-                        <ItemContent>
-                          <ItemTitle className="wrap-break-word">{event.fileName}</ItemTitle>
-                          <ItemDescription className="wrap-break-word">
-                            {event.phase.replaceAll('-', ' ')}
-                            {event.chunkCount !== undefined ? ` · ${event.chunkCount} chunks` : ''}
-                            {event.factCount !== undefined ? ` · ${event.factCount} facts` : ''}
-                            {event.message ? ` · ${event.message}` : ''}
-                          </ItemDescription>
-                        </ItemContent>
-                      </Item>
-                    ))}
-                  </ItemGroup>
-                )}
-                {knowledgeError && (
-                  <Alert variant="destructive">
-                    <AlertTitle>Reference library error</AlertTitle>
-                    <AlertDescription>{knowledgeError}</AlertDescription>
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
-            <Card className="min-w-0">
-              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                  <CardTitle>Indexed sources</CardTitle>
-                  <CardDescription>Sources available to the translation workflow.</CardDescription>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">{knowledgeSources.length} indexed</Badge>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void refreshKnowledgeSources()}
-                    disabled={knowledgeLoading || knowledgeBusy}
-                  >
-                    <RefreshCw data-icon="inline-start" />
-                    {knowledgeLoading ? 'Refreshing…' : 'Refresh'}
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="min-w-0">
-                {knowledgeLoading && knowledgeSources.length === 0 ? (
-                  <div
-                    className="flex items-center gap-2 text-sm text-muted-foreground"
-                    role="status"
-                  >
-                    <Spinner aria-hidden="true" />
-                    <span>Loading sources…</span>
-                  </div>
-                ) : knowledgeSources.length === 0 ? (
-                  <Empty className="rounded-lg border border-dashed">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <BookOpen aria-hidden="true" />
-                      </EmptyMedia>
-                      <EmptyTitle>No indexed sources yet</EmptyTitle>
-                      <EmptyDescription>Add reference files to see them here.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <ItemGroup className="divide-y">
-                    {knowledgeSources.map((source) => (
-                      <Item key={source.sourceId} variant="outline" role="listitem">
-                        <ItemContent className="min-w-0">
-                          <ItemTitle className="max-w-full wrap-break-word">
-                            {source.displayName}
-                          </ItemTitle>
-                          <ItemDescription>
-                            {source.chunkCount} chunks · {source.factCount} graph facts
-                          </ItemDescription>
-                        </ItemContent>
-                        <ItemActions>
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            disabled={knowledgeBusy}
-                            onClick={() => void deleteKnowledgeSource(source)}
-                          >
-                            <Trash2 data-icon="inline-start" />
-                            Delete
-                          </Button>
-                        </ItemActions>
-                      </Item>
-                    ))}
-                  </ItemGroup>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+        <KnowledgeTab model={knowledge} />
       </TabsContent>
     </Tabs>
   )
