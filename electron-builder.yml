@@ -1,0 +1,19 @@
+appId: com.github.trgcghai.transcript-translator
+productName: Transcript Translator
+directories:
+  output: release
+files:
+  - out/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  artifactName: 'Transcript-Translator-${version}-Setup-${arch}.${ext}'
+portable:
+  artifactName: 'Transcript-Translator-${version}-portable-${arch}.${ext}'

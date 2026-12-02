@@ -1,2 +1,4 @@
+allowBuilds:
+  electron-winstaller: false
 overrides:
   '@qdrant/js-client-rest>undici': 7.30.2
