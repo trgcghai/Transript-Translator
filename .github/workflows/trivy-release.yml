@@ -1,4 +1,4 @@
-name: Trivy Repository Vulnerability Scan
+name: Trivy Release
 
 on:
   pull_request:
