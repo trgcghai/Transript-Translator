@@ -97,6 +97,58 @@ export function parseSrt(input: string): SubtitleCue[] {
   return cues
 }
 
+function formatSrtTimestamp(milliseconds: number): string {
+  const hours = Math.floor(milliseconds / 3_600_000)
+  const minutes = Math.floor((milliseconds % 3_600_000) / 60_000)
+  const seconds = Math.floor((milliseconds % 60_000) / 1_000)
+  const remainder = milliseconds % 1_000
+  const twoDigits = (value: number): string => String(value).padStart(2, '0')
+
+  return `${twoDigits(hours)}:${twoDigits(minutes)}:${twoDigits(seconds)},${String(remainder).padStart(3, '0')}`
+}
+
+export function parseTimestampedTranscript(input: string, durationSeconds: number): SubtitleCue[] {
+  const durationMs = Math.round(durationSeconds * 1_000)
+  if (!Number.isSafeInteger(durationMs) || durationMs <= 0) {
+    throw new Error('Invalid timestamped transcription duration.')
+  }
+
+  const lines = input
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  if (!lines.length) throw new Error('Timestamped transcription contains no cues.')
+
+  const entries = lines.map((line) => {
+    const match = /^(\d+):([0-5]\d)\s+(.+)$/.exec(line)
+    if (!match) throw new Error('Invalid timestamped transcription line.')
+    const startMs = (Number(match[1]) * 60 + Number(match[2])) * 1_000
+    if (!Number.isSafeInteger(startMs) || startMs >= durationMs) {
+      throw new Error('Timestamped transcription starts outside the video duration.')
+    }
+    return { startMs, text: match[3].trim() }
+  })
+
+  for (let index = 1; index < entries.length; index += 1) {
+    if (entries[index].startMs <= entries[index - 1].startMs) {
+      throw new Error('Timestamped transcription timestamps must increase.')
+    }
+  }
+
+  return entries.map((entry, index) => {
+    const endMs = entries[index + 1]?.startMs ?? durationMs
+    if (endMs <= entry.startMs) throw new Error('Invalid timestamped transcription interval.')
+    return {
+      id: index + 1,
+      start: formatSrtTimestamp(entry.startMs),
+      end: formatSrtTimestamp(endMs),
+      text: entry.text
+    }
+  })
+}
+
 export function serializeSrt(cues: SubtitleCue[]): string {
   if (!cues.length) return ''
   return `${cues.map((cue) => `${cue.id}\n${cue.start} --> ${cue.end}\n${cue.text}`).join('\n\n')}\n`
