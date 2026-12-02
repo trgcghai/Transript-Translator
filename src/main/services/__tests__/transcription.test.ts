@@ -259,6 +259,8 @@ describe('transcribeAudio', () => {
     ['untimed text', JSON.stringify({ text: 'こんにちは' })]
   ])('rejects JSON with %s', async (_kind, body) => {
     await createAudioFile()
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
     globalThis.fetch = vi.fn(
       async () =>
         new Response(body, {
