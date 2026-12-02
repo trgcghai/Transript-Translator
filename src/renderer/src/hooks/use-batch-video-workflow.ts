@@ -34,8 +34,9 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     try {
       const selected = await window.api.chooseVideoFolder()
       if (!selected) return
+      if (!selected.defaultOutput) throw new Error('Default batch output was not registered.')
       setBatch(selected)
-      setBatchOutput(null)
+      setBatchOutput(selected.defaultOutput)
       setBatchReadiness(null)
       setBatchQueueActive(false)
       setBatchQueueEvents([])
@@ -57,9 +58,7 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
               entryId: entry.entryId,
               source,
               sourceSubtitleCodecs: entry.inspection.subtitles.map((stream) => stream.codec),
-              targetLanguage: '',
-              subtitleConsent: false,
-              audioConsent: false
+              targetLanguage: ''
             }
           ]
         })

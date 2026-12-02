@@ -41,6 +41,7 @@ export interface BatchInspection {
   batchId: string
   entries: BatchVideoEntry[]
   message?: string
+  defaultOutput?: BatchOutputPlan
 }
 
 export interface BatchVideoSelection {
@@ -48,8 +49,6 @@ export interface BatchVideoSelection {
   source: VideoSourceSelection
   sourceSubtitleCodecs: string[]
   targetLanguage: string
-  subtitleConsent: boolean
-  audioConsent: boolean
 }
 
 export interface BatchOutputPlan {
@@ -81,8 +80,7 @@ export interface VideoStartRequest {
   sessionId: string
   source: VideoSourceSelection
   targetLanguage: string
-  outputId: string
-  audioConsent: boolean
+  outputId?: string
 }
 
 export const sourceLanguageOptions = [

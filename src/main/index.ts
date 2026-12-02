@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, safeStorage } from 'electron'
-import { join, basename, resolve } from 'path'
+import { join, basename, dirname, extname, isAbsolute, resolve } from 'path'
 import { randomUUID } from 'crypto'
-import { access, readdir } from 'fs/promises'
+import { access, mkdir, readdir, stat } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { normalizeConnectionSettings } from './services/config'
 import type { ServiceConfig } from './services/config'
@@ -12,7 +12,7 @@ import { openFfmpegDownloadPage } from './media/ffmpeg-download'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
-import { inspectVideoFolder } from './jobs/batch-video-manager'
+import { inspectVideoFolder, supportedVideoExtensions } from './jobs/batch-video-manager'
 import { BatchVideoManager } from './jobs/batch-video-manager'
 import { calculateBatchReadiness } from './jobs/batch-video-selection'
 import { KnowledgeLibraryCoordinator } from './knowledge/knowledge-library-coordinator'
@@ -88,6 +88,14 @@ const reviewedBatches = new Map<
 
 function authorize(event: Electron.IpcMainInvokeEvent): void {
   assertMainFrame(event.senderFrame, mainWindow?.webContents.mainFrame)
+}
+
+function pathsMatch(left: string, right: string): boolean {
+  const resolvedLeft = resolve(left)
+  const resolvedRight = resolve(right)
+  return process.platform === 'win32'
+    ? resolvedLeft.toLowerCase() === resolvedRight.toLowerCase()
+    : resolvedLeft === resolvedRight
 }
 
 function validateConnectionSettings(value: unknown): asserts value is ConnectionSettings {
@@ -170,6 +178,27 @@ function requireKnowledgeIngestionManager(): KnowledgeIngestionManager {
   return knowledgeIngestionManager
 }
 
+async function inspectVideoFile(filePath: string): Promise<VideoSessionSummary> {
+  const file = await stat(filePath)
+  if (!file.isFile() || !supportedVideoExtensions.has(extname(filePath).toLowerCase())) {
+    throw new Error('Select a supported video file.')
+  }
+  const tools = await checkMediaTools()
+  if (!tools.ffmpeg || !tools.ffprobe) throw new Error(tools.message)
+  let inspection: VideoInspection
+  try {
+    inspection = await probeVideo(filePath)
+  } catch {
+    throw new Error(
+      'Could not inspect this video. Check that it is readable and supported by FFprobe.'
+    )
+  }
+  const sessionId = randomUUID()
+  const displayName = basename(filePath)
+  videos.set(sessionId, { path: filePath, displayName, inspection })
+  return { sessionId, displayName, ...inspection }
+}
+
 ipcMain.handle('connections:check', async (event) => {
   authorize(event)
   return connectionManager?.checkAll(connectionSettings) ?? []
@@ -215,32 +244,23 @@ ipcMain.handle('media:open-ffmpeg-download', async (event) => {
 
 ipcMain.handle('video:select', async (event): Promise<VideoSessionSummary | null> => {
   authorize(event)
-  const tools = await checkMediaTools()
-  if (!tools.ffmpeg || !tools.ffprobe) throw new Error(tools.message)
   const selection = await dialog.showOpenDialog(mainWindow!, {
     title: 'Select a video to translate',
     properties: ['openFile'],
     filters: [
-      {
-        name: 'Video files',
-        extensions: ['mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v', 'mpeg', 'mpg', 'ts']
-      }
+      { name: 'Video files', extensions: [...supportedVideoExtensions].map((ext) => ext.slice(1)) }
     ]
   })
   if (selection.canceled || !selection.filePaths[0]) return null
+  return inspectVideoFile(selection.filePaths[0])
+})
 
-  let inspection: VideoInspection
-  try {
-    inspection = await probeVideo(selection.filePaths[0])
-  } catch {
-    throw new Error(
-      'Could not inspect this video. Check that it is readable and supported by FFprobe.'
-    )
+ipcMain.handle('video:inspect-dropped', async (event, filePath: unknown) => {
+  authorize(event)
+  if (typeof filePath !== 'string' || !isAbsolute(filePath)) {
+    throw new Error('Invalid dropped video path.')
   }
-  const sessionId = randomUUID()
-  const displayName = basename(selection.filePaths[0])
-  videos.set(sessionId, { path: selection.filePaths[0], displayName, inspection })
-  return { sessionId, displayName, ...inspection }
+  return inspectVideoFile(filePath)
 })
 
 ipcMain.handle('video:choose-folder', async (event): Promise<BatchInspection | null> => {
@@ -278,9 +298,25 @@ ipcMain.handle('video:choose-folder', async (event): Promise<BatchInspection | n
       )
     )
   )
-  batchInspections.set(batch.batchId, batch)
-  batchSourceFolders.set(batch.batchId, resolve(selection.filePaths[0]))
-  return batch
+  const sourceFolder = resolve(selection.filePaths[0])
+  const outputDirectoryId = randomUUID()
+  const outputDirectoryPath = join(sourceFolder, 'result')
+  const defaultOutput = {
+    outputDirectoryId,
+    outputDirectoryName: basename(outputDirectoryPath)
+  }
+  const batchWithDefaultOutput: BatchInspection = {
+    ...batch,
+    defaultOutput
+  }
+  batchOutputDirectories.set(outputDirectoryId, {
+    batchId: batch.batchId,
+    path: outputDirectoryPath,
+    name: defaultOutput.outputDirectoryName
+  })
+  batchInspections.set(batch.batchId, batchWithDefaultOutput)
+  batchSourceFolders.set(batch.batchId, sourceFolder)
+  return batchWithDefaultOutput
 })
 
 ipcMain.handle('video:batch-output', async (event, batchId: unknown) => {
@@ -333,11 +369,7 @@ ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<Batc
       !video ||
       !('source' in candidate) ||
       !('targetLanguage' in candidate) ||
-      typeof candidate.targetLanguage !== 'string' ||
-      !('subtitleConsent' in candidate) ||
-      typeof candidate.subtitleConsent !== 'boolean' ||
-      !('audioConsent' in candidate) ||
-      typeof candidate.audioConsent !== 'boolean'
+      typeof candidate.targetLanguage !== 'string'
     ) {
       throw new Error('Invalid video configuration.')
     }
@@ -345,14 +377,18 @@ ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<Batc
       entryId: candidate.entryId,
       source: candidate.source as VideoSourceSelection,
       sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
-      targetLanguage: candidate.targetLanguage,
-      subtitleConsent: candidate.subtitleConsent,
-      audioConsent: candidate.audioConsent
+      targetLanguage: candidate.targetLanguage
     }
   })
-  const outputEntries = await readdir(outputDirectory.path, { withFileTypes: true }).catch(() => {
-    throw new Error('Could not read the selected output folder.')
-  })
+  let outputEntries: import('fs').Dirent[]
+  try {
+    outputEntries = await readdir(outputDirectory.path, { withFileTypes: true })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      throw new Error('Could not read the selected output folder.', { cause: error })
+    }
+    outputEntries = []
+  }
   const sourceFolder = batchSourceFolders.get(request.batchId)
   const normalizedSourceFolder = sourceFolder?.toLowerCase()
   const normalizedOutputFolder = resolve(outputDirectory.path).toLowerCase()
@@ -421,6 +457,7 @@ ipcMain.handle('video:batch-start', async (event, batchId: unknown) => {
   if (processingAdmission || videoJobManager?.isRunning()) {
     throw new Error('Finish current video processing before starting another batch.')
   }
+  await mkdir(directory.path, { recursive: true })
   processingAdmission = 'batch'
   try {
     await batchVideoManager.start(batchId, items, reviewed.readiness)
@@ -455,11 +492,7 @@ ipcMain.handle('video:choose-output', async (event, input: unknown) => {
   if (!canStartWithOutput(selection.canceled || !selection.filePath, false, false)) return null
   const chosenPath = resolve(selection.filePath)
   const sourcePath = resolve(video.path)
-  if (
-    process.platform === 'win32'
-      ? chosenPath.toLowerCase() === sourcePath.toLowerCase()
-      : chosenPath === sourcePath
-  ) {
+  if (pathsMatch(chosenPath, sourcePath)) {
     throw new Error('Choose a new output file; the source video cannot be replaced.')
   }
   let outputExists = true
@@ -498,11 +531,10 @@ ipcMain.handle(
     input: {
       sessionId?: unknown
       source?: unknown
-      audioConsent?: unknown
       targetLanguage?: unknown
       outputId?: unknown
     }
-  ) => {
+  ): Promise<{ jobId: string } | null> => {
     authorize(event)
     if (processingAdmission || videoJobManager?.isRunning()) {
       throw new Error('Finish current video processing before starting another video.')
@@ -511,18 +543,49 @@ ipcMain.handle(
       typeof input?.sessionId !== 'string' ||
       !input.source ||
       typeof input.targetLanguage !== 'string' ||
-      typeof input.outputId !== 'string'
+      (input.outputId !== undefined && typeof input.outputId !== 'string')
     ) {
       throw new Error('Invalid video translation request.')
     }
     const video = videos.get(input?.sessionId)
-    const output = outputSelections.get(input?.outputId)
-    if (!video || !output) throw new Error('Video or output selection expired. Select them again.')
-    assertOutputSession(input.sessionId, output.sessionId)
-    if (input.targetLanguage !== output.targetLanguage) {
+    const output =
+      typeof input.outputId === 'string' ? outputSelections.get(input.outputId) : undefined
+    if (!video || (input.outputId !== undefined && !output)) {
+      throw new Error('Video or output selection expired. Select them again.')
+    }
+    const targetLanguage = input.targetLanguage.trim()
+    if (!targetLanguage) throw new Error('Target language is required.')
+    if (output) assertOutputSession(input.sessionId, output.sessionId)
+    if (output && targetLanguage !== output.targetLanguage) {
       throw new Error('Output selection does not match target language.')
     }
-    const source = authorizeVideoSource(video.inspection, input.source, input.audioConsent)
+    const outputPath =
+      output?.path ??
+      join(dirname(video.path), buildDefaultOutputName(video.displayName, targetLanguage))
+    if (pathsMatch(outputPath, video.path)) {
+      throw new Error('Choose a new output file; the source video cannot be replaced.')
+    }
+    let outputExists = false
+    try {
+      const existingOutput = await stat(outputPath)
+      if (!existingOutput.isFile()) throw new Error('The output path is not a file.')
+      outputExists = true
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+    let overwriteAllowed = output?.overwriteAllowed ?? false
+    if (outputExists && !overwriteAllowed) {
+      const confirmation = await dialog.showMessageBox(mainWindow!, {
+        type: 'warning',
+        buttons: ['Replace file', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        message: 'This output file already exists. Replace it?'
+      })
+      if (!canStartWithOutput(false, true, confirmation.response === 0)) return null
+      overwriteAllowed = true
+    }
+    const source = authorizeVideoSource(video.inspection, input.source)
     if (
       source.kind === 'audio' &&
       (!serviceConfig?.ninerouterBaseUrl ||
@@ -535,24 +598,24 @@ ipcMain.handle(
     }
     if (!videoJobManager) throw new Error('Video processing is unavailable.')
     processingAdmission = 'single'
-    outputSelections.delete(input.outputId)
+    if (input.outputId) outputSelections.delete(input.outputId)
     let jobId: string
     try {
       const started = await videoJobManager.start({
         videoPath: video.path,
         source,
         sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
-        targetLanguage: output.targetLanguage,
-        outputPath: output.path,
-        overwriteAllowed: output.overwriteAllowed
+        targetLanguage,
+        outputPath,
+        overwriteAllowed
       })
       jobId = started.jobId
     } catch (error) {
       processingAdmission = undefined
-      outputSelections.set(input.outputId, output)
+      if (input.outputId && output) outputSelections.set(input.outputId, output)
       throw error
     }
-    jobOutputs.set(jobId, output.path)
+    jobOutputs.set(jobId, outputPath)
     return { jobId }
   }
 )

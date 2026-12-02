@@ -49,11 +49,19 @@ function App(): React.JSX.Element {
           </div>
         </ScrollArea>
       </TabsContent>
-      <TabsContent value="translate" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <TranslateTab singleVideo={singleVideo} batch={batch} />
+      <TabsContent value="translate" className="min-h-0 flex-1 overflow-hidden p-0">
+        <ScrollArea className="h-full w-full">
+          <div className="p-4 sm:p-6 lg:p-8">
+            <TranslateTab singleVideo={singleVideo} batch={batch} />
+          </div>
+        </ScrollArea>
       </TabsContent>
-      <TabsContent value="knowledge" className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
-        <KnowledgeTab model={knowledge} />
+      <TabsContent value="knowledge" className="min-h-0 flex-1 overflow-hidden p-0">
+        <ScrollArea className="h-full w-full">
+          <div className="p-4 sm:p-6 lg:p-8">
+            <KnowledgeTab model={knowledge} />
+          </div>
+        </ScrollArea>
       </TabsContent>
     </Tabs>
   )

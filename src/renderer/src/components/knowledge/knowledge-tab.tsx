@@ -26,7 +26,6 @@ import {
   ItemTitle
 } from '@renderer/components/ui/item'
 import { Spinner } from '@renderer/components/ui/spinner'
-import { ConsentField } from '@renderer/components/translation/workflow-fields'
 import type { KnowledgeLibraryModel } from '@renderer/hooks/use-knowledge-library'
 import { cn } from 'cn'
 
@@ -37,11 +36,9 @@ export function KnowledgeTab({ model }: { model: KnowledgeLibraryModel }): React
     knowledgeJobId,
     knowledgeLoading,
     knowledgeBusy,
-    knowledgeConsent,
     knowledgeError,
     dropActive,
     fileInputRef,
-    setKnowledgeConsent,
     refreshKnowledgeSources,
     deleteKnowledgeSource,
     handleDragOver,
@@ -110,15 +107,6 @@ export function KnowledgeTab({ model }: { model: KnowledgeLibraryModel }): React
                 Original files are temporary and removed after indexing.
               </AlertDescription>
             </Alert>
-            <ConsentField
-              id="knowledge-consent"
-              name="knowledge-consent"
-              checked={knowledgeConsent}
-              disabled={knowledgeBusy}
-              onCheckedChange={setKnowledgeConsent}
-            >
-              I understand how reference files are processed and stored.
-            </ConsentField>
             {knowledgeBusy && (
               <div
                 className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm"

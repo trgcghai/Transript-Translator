@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
 import type { BatchInspection, BatchJobEvent, BatchVideoSelection } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('media:check-tools'),
   openFfmpegDownloadPage: (): Promise<void> => ipcRenderer.invoke('media:open-ffmpeg-download'),
   selectVideo: () => ipcRenderer.invoke('video:select'),
+  selectDroppedVideo: (file: File) => {
+    const filePath = webUtils.getPathForFile(file)
+    if (!filePath) throw new Error('Could not access the dropped video file path.')
+    return ipcRenderer.invoke('video:inspect-dropped', filePath)
+  },
   chooseVideoFolder: (): Promise<BatchInspection | null> =>
     ipcRenderer.invoke('video:choose-folder'),
   chooseBatchOutputDirectory: (batchId: string) =>

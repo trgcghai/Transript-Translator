@@ -9,7 +9,6 @@ export function useKnowledgeLibrary() {
   const [knowledgeJobId, setKnowledgeJobId] = useState<string | null>(null)
   const [knowledgeLoading, setKnowledgeLoading] = useState(false)
   const [knowledgeBusy, setKnowledgeBusy] = useState(false)
-  const [knowledgeConsent, setKnowledgeConsent] = useState(false)
   const [knowledgeError, setKnowledgeError] = useState('')
   const [dropActive, setDropActive] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -54,10 +53,6 @@ export function useKnowledgeLibrary() {
   async function ingestKnowledgeFiles(files: FileList | File[]): Promise<void> {
     const selected = Array.from(files)
     if (selected.length === 0) return
-    if (!knowledgeConsent) {
-      setKnowledgeError('Confirm the reference-library data disclosure before uploading.')
-      return
-    }
     setKnowledgeBusy(true)
     setKnowledgeError('')
     setKnowledgeEvents([])
@@ -130,11 +125,9 @@ export function useKnowledgeLibrary() {
     knowledgeJobId,
     knowledgeLoading,
     knowledgeBusy,
-    knowledgeConsent,
     knowledgeError,
     dropActive,
     fileInputRef,
-    setKnowledgeConsent,
     refreshKnowledgeSources,
     deleteKnowledgeSource,
     handleDragOver,

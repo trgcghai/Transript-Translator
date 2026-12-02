@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { FolderOpen } from 'lucide-react'
+import { cn } from 'cn'
 import { Card, CardContent } from '@renderer/components/ui/card'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
@@ -12,11 +14,7 @@ import {
 } from '@renderer/components/ui/empty'
 import { FieldGroup } from '@renderer/components/ui/field'
 import { Progress } from '@renderer/components/ui/progress'
-import {
-  ConsentField,
-  SelectField,
-  TextField
-} from '@renderer/components/translation/workflow-fields'
+import { SelectField } from '@renderer/components/translation/workflow-fields'
 import type { SingleVideoWorkflowModel } from '@renderer/hooks/use-single-video-workflow'
 
 export function SingleVideoPanel({
@@ -36,22 +34,33 @@ export function SingleVideoPanel({
     output,
     job,
     jobId,
-    subtitleConsent,
-    audioConsent,
     workflowError,
     busy,
     selectVideo,
+    inspectDroppedVideo,
+    setWorkflowError,
     chooseOutput,
     startTranslation,
     changeSubtitleStream,
     changeAudioStream,
     changeSourceLanguage,
     changeTargetLanguage,
-    setSubtitleConsent,
-    setAudioConsent,
     cancelTranslation,
     revealOutput
   } = model
+  const [dropActive, setDropActive] = useState(false)
+
+  function handleDrop(event: React.DragEvent<HTMLDivElement>): void {
+    event.preventDefault()
+    setDropActive(false)
+    if (busy || batchQueueActive) return
+    const files = Array.from(event.dataTransfer.files)
+    if (files.length !== 1) {
+      setWorkflowError('Drop one video file at a time.')
+      return
+    }
+    void inspectDroppedVideo(files[0])
+  }
 
   return (
     <section
@@ -79,14 +88,27 @@ export function SingleVideoPanel({
         )}
       </div>
       {!video && (
-        <Empty className="rounded-lg border border-dashed">
+        <Empty
+          data-testid="single-video-drop-target"
+          className={cn(
+            'rounded-lg border border-dashed transition-colors',
+            dropActive && 'border-primary bg-accent'
+          )}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDropActive(true)
+          }}
+          onDragLeave={() => setDropActive(false)}
+          onDrop={handleDrop}
+        >
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <FolderOpen aria-hidden="true" />
             </EmptyMedia>
             <EmptyTitle>No video selected</EmptyTitle>
             <EmptyDescription>
-              Choose a video to select its subtitle or audio track and translation output.
+              Drop one supported video here or choose a video to select its subtitle or audio track
+              and translation output.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -118,14 +140,20 @@ export function SingleVideoPanel({
                   }))}
                   onValueChange={changeSubtitleStream}
                 />
-                <TextField
+                <SelectField
                   id="single-target-language"
                   name="single-target-language"
                   label="Target language"
                   value={targetLanguage}
-                  onChange={changeTargetLanguage}
-                  placeholder="e.g. Vietnamese"
+                  options={sourceLanguageOptions.map((language) => ({
+                    value: language.name,
+                    label: language.name
+                  }))}
+                  onValueChange={changeTargetLanguage}
                 />
+                <p className="text-sm text-muted-foreground md:col-span-2">
+                  Default output: save beside the source video.
+                </p>
                 <Button
                   type="button"
                   variant="outline"
@@ -133,26 +161,15 @@ export function SingleVideoPanel({
                   onClick={() => void chooseOutput()}
                   disabled={!targetLanguage.trim() || busy || batchQueueActive}
                 >
-                  {output?.outputName ?? 'Choose output file'}
+                  {output?.outputName ?? 'Choose output file (optional)'}
                 </Button>
-                {output && (
-                  <div className="md:col-span-2">
-                    <ConsentField
-                      id="single-subtitle-consent"
-                      name="single-subtitle-consent"
-                      checked={subtitleConsent}
-                      onCheckedChange={setSubtitleConsent}
-                    >
-                      Send subtitle text and any retrieved reference passages to 9router for
-                      translation. The video and audio stay on this computer.
-                    </ConsentField>
-                  </div>
-                )}
                 <div className="flex flex-wrap gap-2 md:col-span-2">
                   <Button
                     type="button"
                     onClick={() => void startTranslation()}
-                    disabled={!output || !subtitleConsent || busy || batchQueueActive}
+                    disabled={
+                      !targetLanguage.trim() || selectedStream === null || busy || batchQueueActive
+                    }
                   >
                     Translate video
                   </Button>
@@ -199,14 +216,20 @@ export function SingleVideoPanel({
                   }))}
                   onValueChange={changeSourceLanguage}
                 />
-                <TextField
+                <SelectField
                   id="single-audio-target-language"
                   name="single-audio-target-language"
                   label="Target language"
                   value={targetLanguage}
-                  onChange={changeTargetLanguage}
-                  placeholder="e.g. Vietnamese"
+                  options={sourceLanguageOptions.map((language) => ({
+                    value: language.name,
+                    label: language.name
+                  }))}
+                  onValueChange={changeTargetLanguage}
                 />
+                <p className="text-sm text-muted-foreground md:col-span-2">
+                  Default output: save beside the source video.
+                </p>
                 <Button
                   type="button"
                   variant="outline"
@@ -214,28 +237,18 @@ export function SingleVideoPanel({
                   onClick={() => void chooseOutput()}
                   disabled={!targetLanguage.trim() || busy || batchQueueActive}
                 >
-                  {output?.outputName ?? 'Choose output file'}
+                  {output?.outputName ?? 'Choose output file (optional)'}
                 </Button>
-                {output && (
-                  <div className="md:col-span-2">
-                    <ConsentField
-                      id="single-audio-consent"
-                      name="single-audio-consent"
-                      checked={audioConsent}
-                      onCheckedChange={setAudioConsent}
-                    >
-                      Send audio from the selected track to 9router for transcription. The temporary
-                      audio file is deleted when transcription finishes. The transcript and any
-                      retrieved reference passages may also be sent to 9router for translation; the
-                      video stays on this computer.
-                    </ConsentField>
-                  </div>
-                )}
                 <div className="flex flex-wrap gap-2 md:col-span-2">
                   <Button
                     type="button"
                     onClick={() => void startTranslation()}
-                    disabled={!output || !audioConsent || busy || batchQueueActive}
+                    disabled={
+                      !targetLanguage.trim() ||
+                      selectedAudioStream === null ||
+                      busy ||
+                      batchQueueActive
+                    }
                   >
                     Transcribe and translate
                   </Button>

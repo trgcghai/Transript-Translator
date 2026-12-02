@@ -18,11 +18,7 @@ import {
 } from '@renderer/components/ui/empty'
 import { FieldGroup } from '@renderer/components/ui/field'
 import { Progress } from '@renderer/components/ui/progress'
-import {
-  ConsentField,
-  SelectField,
-  TextField
-} from '@renderer/components/translation/workflow-fields'
+import { ConsentField, SelectField } from '@renderer/components/translation/workflow-fields'
 import type { BatchVideoWorkflowModel } from '@renderer/hooks/use-batch-video-workflow'
 
 export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): React.JSX.Element {
@@ -103,7 +99,9 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
             className="max-w-full justify-start whitespace-normal text-left"
             onClick={() => void chooseBatchOutput()}
           >
-            {batchOutput?.outputDirectoryName ?? 'Choose output folder'}
+            {batchOutput
+              ? `Output folder: ${batchOutput.outputDirectoryName}`
+              : 'Choose output folder'}
           </Button>
           <div className="divide-y overflow-hidden rounded-lg border">
             {batch.entries.map((entry) => {
@@ -142,9 +140,7 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
                           updateBatchSelection(entry.entryId, {
                             source: usesSubtitle
                               ? { kind: 'subtitle', streamIndex }
-                              : { kind: 'audio', streamIndex, sourceLanguage: 'en' },
-                            subtitleConsent: false,
-                            audioConsent: false
+                              : { kind: 'audio', streamIndex, sourceLanguage: 'en' }
                           })
                         }}
                       />
@@ -168,39 +164,24 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
                                 source: {
                                   ...selection.source,
                                   sourceLanguage: value
-                                },
-                                audioConsent: false
+                                }
                               })
                           }}
                         />
                       )}
-                      <TextField
+                      <SelectField
                         id={`batch-target-language-${entry.entryId}`}
                         name={`batch-target-language-${entry.entryId}`}
                         label="Target language"
                         value={selection.targetLanguage}
-                        onChange={(value) =>
-                          updateBatchSelection(entry.entryId, {
-                            targetLanguage: value
-                          })
+                        options={sourceLanguageOptions.map((language) => ({
+                          value: language.name,
+                          label: language.name
+                        }))}
+                        onValueChange={(value) =>
+                          updateBatchSelection(entry.entryId, { targetLanguage: value })
                         }
-                        placeholder="e.g. Vietnamese"
                       />
-                      <ConsentField
-                        id={`batch-consent-${entry.entryId}`}
-                        name={`batch-consent-${entry.entryId}`}
-                        checked={usesSubtitle ? selection.subtitleConsent : selection.audioConsent}
-                        onCheckedChange={(checked) =>
-                          updateBatchSelection(
-                            entry.entryId,
-                            usesSubtitle ? { subtitleConsent: checked } : { audioConsent: checked }
-                          )
-                        }
-                      >
-                        {usesSubtitle
-                          ? 'Send subtitle text and retrieved reference passages to 9router for translation.'
-                          : 'Send selected audio to 9router for transcription; transcript and reference passages may be sent for translation.'}
-                      </ConsentField>
                     </FieldGroup>
                   )}
                 </div>

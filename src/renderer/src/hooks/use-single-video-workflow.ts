@@ -16,12 +16,22 @@ export function useSingleVideoWorkflow() {
   const [output, setOutput] = useState<{ outputId: string; outputName: string } | null>(null)
   const [job, setJob] = useState<VideoJobEvent | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
-  const [subtitleConsent, setSubtitleConsent] = useState(false)
-  const [audioConsent, setAudioConsent] = useState(false)
   const [workflowError, setWorkflowError] = useState('')
   const [busy, setBusy] = useState(false)
   const jobIdRef = useRef<string | null>(null)
   const lastEvents = useRef(new Map<string, VideoJobEvent>())
+
+  function setSelectedVideo(selection: VideoSessionSummary): void {
+    setVideo(selection)
+    setSelectedStream(selection.subtitles.find((stream) => stream.kind === 'text')?.index ?? null)
+    setSelectedAudioStream(
+      selection.audio.find((stream) => stream.isDefault)?.index ?? selection.audio[0]?.index ?? null
+    )
+    setOutput(null)
+    setJob(null)
+    setJobId(null)
+    jobIdRef.current = null
+  }
 
   useEffect(
     () =>
@@ -44,21 +54,18 @@ export function useSingleVideoWorkflow() {
     try {
       const selection = await window.api.selectVideo()
       if (!selection) return
-      setVideo(selection)
-      setSelectedStream(selection.subtitles.find((stream) => stream.kind === 'text')?.index ?? null)
-      setSelectedAudioStream(
-        selection.audio.find((stream) => stream.isDefault)?.index ??
-          selection.audio[0]?.index ??
-          null
-      )
-      setOutput(null)
-      setJob(null)
-      setJobId(null)
-      jobIdRef.current = null
-      setSubtitleConsent(false)
-      setAudioConsent(false)
+      setSelectedVideo(selection)
     } catch (error) {
       setWorkflowError(getErrorMessage(error, 'Could not select this video.'))
+    }
+  }
+
+  async function inspectDroppedVideo(file: File): Promise<void> {
+    setWorkflowError('')
+    try {
+      setSelectedVideo(await window.api.selectDroppedVideo(file))
+    } catch (error) {
+      setWorkflowError(getErrorMessage(error, 'Could not inspect this video.'))
     }
   }
 
@@ -73,12 +80,12 @@ export function useSingleVideoWorkflow() {
   }
 
   async function startTranslation(): Promise<void> {
-    if (!video || !output) return
+    if (!video || !targetLanguage.trim()) return
     const sourceMode = video.subtitles.some((stream) => stream.kind === 'text')
       ? 'subtitle'
       : 'audio'
-    if (sourceMode === 'subtitle' && (selectedStream === null || !subtitleConsent)) return
-    if (sourceMode === 'audio' && (selectedAudioStream === null || !audioConsent)) return
+    if (sourceMode === 'subtitle' && selectedStream === null) return
+    if (sourceMode === 'audio' && selectedAudioStream === null) return
     const source: VideoSourceSelection =
       sourceMode === 'subtitle'
         ? { kind: 'subtitle', streamIndex: selectedStream! }
@@ -90,9 +97,12 @@ export function useSingleVideoWorkflow() {
         sessionId: video.sessionId,
         source,
         targetLanguage,
-        outputId: output.outputId,
-        audioConsent: sourceMode === 'audio' && audioConsent
+        ...(output ? { outputId: output.outputId } : {})
       })
+      if (!started) {
+        setBusy(false)
+        return
+      }
       jobIdRef.current = started.jobId
       setJobId(started.jobId)
       setJob(
@@ -110,17 +120,14 @@ export function useSingleVideoWorkflow() {
 
   function changeSubtitleStream(value: string): void {
     setSelectedStream(Number(value))
-    setSubtitleConsent(false)
   }
 
   function changeAudioStream(value: string): void {
     setSelectedAudioStream(Number(value))
-    setAudioConsent(false)
   }
 
   function changeSourceLanguage(value: string): void {
     setSourceLanguage(value)
-    setAudioConsent(false)
   }
 
   function changeTargetLanguage(value: string): void {
@@ -146,20 +153,17 @@ export function useSingleVideoWorkflow() {
     output,
     job,
     jobId,
-    subtitleConsent,
-    audioConsent,
     workflowError,
     setWorkflowError,
     busy,
     selectVideo,
+    inspectDroppedVideo,
     chooseOutput,
     startTranslation,
     changeSubtitleStream,
     changeAudioStream,
     changeSourceLanguage,
     changeTargetLanguage,
-    setSubtitleConsent,
-    setAudioConsent,
     cancelTranslation,
     revealOutput
   }

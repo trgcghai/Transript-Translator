@@ -20,14 +20,19 @@ const subtitleSelection = (
   entryId,
   source: { kind: 'subtitle', streamIndex: 2 },
   sourceSubtitleCodecs: ['ass'],
-  targetLanguage,
-  subtitleConsent: true,
-  audioConsent: false
+  targetLanguage
 })
 
 const batch = (...entries: BatchVideoEntry[]) => ({ batchId: 'batch', entries })
 
 describe('calculateBatchReadiness', () => {
+  it('allows subtitle entries without disclosure consent', () => {
+    expect(
+      calculateBatchReadiness(batch(entry('a', 'a.mp4')), [subtitleSelection('a')], [], [])
+        .entries[0]
+    ).toMatchObject({ eligible: true })
+  })
+
   it('requiresSupportedSubtitleOrSelectedAudio', () => {
     expect(
       calculateBatchReadiness(batch(entry('a', 'a.mp4')), [], [], []).entries[0]
@@ -43,28 +48,15 @@ describe('calculateBatchReadiness', () => {
     })
   })
 
-  it('requiresAudioConsentForAudioEntries', () => {
+  it('allowsAudioEntriesWithoutDisclosureConsent', () => {
     const selection: BatchVideoSelection = {
       entryId: 'a',
       source: { kind: 'audio', streamIndex: 3, sourceLanguage: 'en' },
       sourceSubtitleCodecs: [],
-      targetLanguage: 'Vietnamese',
-      subtitleConsent: false,
-      audioConsent: false
+      targetLanguage: 'Vietnamese'
     }
     expect(
       calculateBatchReadiness(batch(entry('a', 'a.mp4', false)), [selection], [], []).entries[0]
-    ).toMatchObject({
-      eligible: false,
-      reason: expect.stringMatching(/consent/i)
-    })
-    expect(
-      calculateBatchReadiness(
-        batch(entry('a', 'a.mp4', false)),
-        [{ ...selection, audioConsent: true }],
-        [],
-        []
-      ).entries[0]
     ).toMatchObject({ eligible: true })
   })
 

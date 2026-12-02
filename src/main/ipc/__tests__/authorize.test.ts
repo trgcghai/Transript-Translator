@@ -130,32 +130,28 @@ describe('authorizeVideoSource', () => {
 
   it('validates the audio stream against this video session', () => {
     expect(() =>
-      authorizeVideoSource(
-        audioOnlyVideo,
-        { kind: 'audio', streamIndex: 12, sourceLanguage: 'en' },
-        true
-      )
+      authorizeVideoSource(audioOnlyVideo, { kind: 'audio', streamIndex: 12, sourceLanguage: 'en' })
     ).toThrow('Invalid audio stream selection.')
   })
 
   it('requires a supported ISO-639-1 source language', () => {
     expect(() =>
-      authorizeVideoSource(
-        audioOnlyVideo,
-        { kind: 'audio', streamIndex: 6, sourceLanguage: 'english' },
-        true
-      )
+      authorizeVideoSource(audioOnlyVideo, {
+        kind: 'audio',
+        streamIndex: 6,
+        sourceLanguage: 'english'
+      })
     ).toThrow('Select a supported source language')
   })
 
-  it('requires explicit audio upload consent', () => {
-    expect(() =>
-      authorizeVideoSource(
-        audioOnlyVideo,
-        { kind: 'audio', streamIndex: 6, sourceLanguage: 'en' },
-        false
-      )
-    ).toThrow('Audio upload consent is required.')
+  it('authorizes a valid audio source without disclosure consent', () => {
+    expect(
+      authorizeVideoSource(audioOnlyVideo, {
+        kind: 'audio',
+        streamIndex: 6,
+        sourceLanguage: 'en'
+      })
+    ).toEqual({ kind: 'audio', streamIndex: 6, sourceLanguage: 'en' })
   })
 
   it('rejects audio mode when a supported text subtitle exists', () => {
@@ -164,7 +160,7 @@ describe('authorizeVideoSource', () => {
       subtitles: [{ index: 1, codec: 'ass', kind: 'text' as const }]
     }
     expect(() =>
-      authorizeVideoSource(video, { kind: 'audio', streamIndex: 6, sourceLanguage: 'en' }, true)
+      authorizeVideoSource(video, { kind: 'audio', streamIndex: 6, sourceLanguage: 'en' })
     ).toThrow('Use the supported subtitle track')
   })
 })

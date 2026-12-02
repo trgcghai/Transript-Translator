@@ -97,8 +97,7 @@ export function getVideoSourceMode(inspection: VideoInspection): 'subtitle' | 'a
 
 export function authorizeVideoSource(
   inspection: VideoInspection,
-  source: unknown,
-  audioConsent: unknown
+  source: unknown
 ): VideoSourceSelection {
   if (!source || typeof source !== 'object' || !('kind' in source)) {
     throw new Error('Invalid source selection.')
@@ -117,7 +116,6 @@ export function authorizeVideoSource(
     if (getVideoSourceMode(inspection) !== 'audio') {
       throw new Error('Use the supported subtitle track for this video.')
     }
-    if (audioConsent !== true) throw new Error('Audio upload consent is required.')
     if (
       !('streamIndex' in source) ||
       typeof source.streamIndex !== 'number' ||

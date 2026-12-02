@@ -26,6 +26,7 @@ declare global {
       checkMediaTools: () => Promise<{ ffmpeg: boolean; ffprobe: boolean; message?: string }>
       openFfmpegDownloadPage: () => Promise<void>
       selectVideo: () => Promise<VideoSessionSummary | null>
+      selectDroppedVideo: (file: File) => Promise<VideoSessionSummary>
       chooseVideoFolder: () => Promise<BatchInspection | null>
       chooseBatchOutputDirectory: (
         batchId: string
@@ -43,7 +44,7 @@ declare global {
         sessionId: string,
         targetLanguage: string
       ) => Promise<{ outputId: string; outputName: string } | null>
-      startTranslation: (input: VideoStartRequest) => Promise<{ jobId: string }>
+      startTranslation: (input: VideoStartRequest) => Promise<{ jobId: string } | null>
       cancelTranslation: (jobId: string) => Promise<void>
       openOutput: (jobId: string) => Promise<void>
       onVideoJobEvent: (callback: (event: VideoJobEvent) => void) => () => void

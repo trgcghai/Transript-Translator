@@ -218,7 +218,7 @@ export class BatchVideoManager {
   }
 }
 
-const supportedExtensions = new Set([
+export const supportedVideoExtensions = new Set([
   '.mp4',
   '.mkv',
   '.mov',
@@ -239,7 +239,9 @@ export async function inspectVideoFolder(
 ): Promise<BatchInspection> {
   const files = await readdir(folderPath, { withFileTypes: true })
   const candidates = files
-    .filter((entry) => entry.isFile() && supportedExtensions.has(extname(entry.name).toLowerCase()))
+    .filter(
+      (entry) => entry.isFile() && supportedVideoExtensions.has(extname(entry.name).toLowerCase())
+    )
     .map((entry) => entry.name)
     .sort((left, right) => {
       const leftFolded = left.toLowerCase()

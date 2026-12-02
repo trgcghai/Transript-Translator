@@ -58,22 +58,9 @@ export function calculateBatchReadiness(
       }
     }
 
-    if (selection.source.kind === 'subtitle' && selection.subtitleConsent !== true) {
-      return {
-        entryId: entry.entryId,
-        displayName: entry.displayName,
-        eligible: false,
-        reason: 'Subtitle translation disclosure consent is required.'
-      }
-    }
-
     let sourceLabel: string
     try {
-      const source = authorizeVideoSource(
-        entry.inspection,
-        selection.source,
-        selection.audioConsent
-      )
+      const source = authorizeVideoSource(entry.inspection, selection.source)
       if (source.kind === 'audio' && !audioTranscriptionConfigured) {
         return {
           entryId: entry.entryId,

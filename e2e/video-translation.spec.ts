@@ -30,7 +30,7 @@ async function configureMockRouter(page: Page, mock: Mock9router): Promise<void>
     })
 }
 
-test('opens the Translate screen in Electron', async () => {
+test('opens without disclosure prompts and keeps every tab scrollable', async () => {
   const userDataPath = await mkdtemp(join(tmpdir(), 'transcript-e2e-user-'))
   let app: Awaited<ReturnType<typeof electron.launch>> | undefined
   try {
@@ -39,6 +39,18 @@ test('opens the Translate screen in Electron', async () => {
     })
     const page = await app.firstWindow()
     await expect(page.getByRole('heading', { name: 'Translate one video' })).toBeVisible()
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    const scrollViewport = page.locator('[data-slot="scroll-area-viewport"]')
+    await expect(scrollViewport).toHaveCount(1)
+    await expect(scrollViewport.locator('header')).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Knowledge' }).click()
+    await expect(page.getByRole('heading', { name: 'Knowledge library' })).toBeVisible()
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+    await expect(scrollViewport).toHaveCount(1)
+    await expect(scrollViewport.locator('header')).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Connections' }).click()
+    await expect(scrollViewport).toHaveCount(1)
+    await expect(scrollViewport.locator('header')).toHaveCount(0)
   } finally {
     await app?.close()
     await rm(userDataPath, { recursive: true, force: true })
@@ -157,17 +169,19 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
     await expect(page.getByRole('heading', { name: 'Translate one video' })).toBeVisible()
 
     await configureMockRouter(page, mock)
-    await page.getByRole('tab', { name: 'Translate' }).click()
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
     await page.getByRole('button', { name: 'Choose video' }).click()
     await expect(page.getByLabel('Subtitle track')).toBeVisible()
-    await page.getByLabel('Target language').fill('French')
-    await page.getByRole('button', { name: 'Choose output file' }).click()
-    await page.getByRole('checkbox', { name: /Send subtitle text/ }).check()
-    await page.getByRole('button', { name: 'Translate video' }).click()
-    await expect(page.getByRole('status')).toContainText('Completed: output.mkv', {
+    await page.getByRole('combobox', { name: 'Target language' }).click()
+    await page.getByRole('option', { name: 'Vietnamese' }).click()
+    const startButton = page.getByRole('button', { name: 'Translate video' })
+    await expect(startButton).toBeEnabled()
+    await startButton.click()
+    await expect(page.getByRole('status')).toContainText('Completed: input.vietnamese.mkv', {
       timeout: 60_000
     })
 
+    const outputPath = join(root, 'input.vietnamese.mkv')
     const { stdout: probeOutput } = await execFileAsync('ffprobe', [
       '-v',
       'error',
@@ -175,7 +189,7 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
       'stream=codec_type:stream_tags=title',
       '-of',
       'json',
-      fixture.outputPath
+      outputPath
     ])
     const probe = JSON.parse(probeOutput) as {
       streams: Array<{ codec_type: string; tags?: { title?: string } }>
@@ -183,7 +197,7 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
     const subtitleStreams = probe.streams.filter((stream) => stream.codec_type === 'subtitle')
     expect(subtitleStreams).toHaveLength(2)
     expect(subtitleStreams.map((stream) => stream.tags?.title)).toContain(
-      'Translated subtitles (French)'
+      'Translated subtitles (Vietnamese)'
     )
 
     const translatedSrtPath = join(root, 'translated.srt')
@@ -192,7 +206,7 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
       'error',
       '-y',
       '-i',
-      fixture.outputPath,
+      outputPath,
       '-map',
       '0:s:1',
       '-c:s',
@@ -211,6 +225,49 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
       } finally {
         await rm(root, { recursive: true, force: true })
       }
+    }
+  }
+})
+
+test('drops one video to inspect it while keeping the browse action', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-drop-'))
+  let app: ElectronApplication | undefined
+  try {
+    const fixture = await createSubtitleVideoFixture(root)
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: fixture.inputPath,
+      outputPath: fixture.outputPath
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.evaluate(() => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.id = 'drop-test-input'
+      document.body.append(input)
+    })
+    await page.locator('#drop-test-input').setInputFiles(fixture.inputPath)
+    await page.evaluate(() => {
+      const input = document.querySelector<HTMLInputElement>('#drop-test-input')
+      const dropTarget = document.querySelector<HTMLElement>(
+        '[data-testid="single-video-drop-target"]'
+      )
+      if (!input?.files?.[0] || !dropTarget) throw new Error('Drop test fixture is not ready.')
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(input.files[0])
+      dropTarget.dispatchEvent(
+        new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer })
+      )
+    })
+    await expect(page.getByText('input.mkv')).toBeVisible()
+    await expect(page.getByLabel('Subtitle track')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose another video' })).toBeVisible()
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   }
 })
@@ -236,9 +293,9 @@ test('transcribes and translates an audio-only video', async () => {
     await expect(page.getByLabel('Audio track for transcription')).toBeVisible()
     await page.getByLabel('Spoken source language').click()
     await page.getByRole('option', { name: 'Japanese' }).click()
-    await page.getByLabel('Target language').fill('French')
+    await page.getByRole('combobox', { name: 'Target language' }).click()
+    await page.getByRole('option', { name: 'Vietnamese' }).click()
     await page.getByRole('button', { name: 'Choose output file' }).click()
-    await page.getByRole('checkbox', { name: /Send audio from the selected track/ }).check()
     await page.getByRole('button', { name: 'Transcribe and translate' }).click()
     await expect(page.getByRole('status')).toContainText('Completed: audio-output.mkv', {
       timeout: 60_000
@@ -259,7 +316,7 @@ test('transcribes and translates an audio-only video', async () => {
     const subtitleStreams = probe.streams.filter((stream) => stream.codec_type === 'subtitle')
     expect(subtitleStreams.map((stream) => stream.tags?.title)).toEqual([
       'Original transcript (ja)',
-      'Translated subtitles (French)'
+      'Translated subtitles (Vietnamese)'
     ])
 
     const translatedSrtPath = join(root, 'translated-audio.srt')
@@ -285,6 +342,83 @@ test('transcribes and translates an audio-only video', async () => {
       }
     ])
     expect(mock.chatRequests).toEqual([{ model: 'e2e-model', stream: false }])
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      try {
+        await mock?.close()
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  }
+})
+
+test('uses the selected target language in batch readiness', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-batch-language-'))
+  let app: ElectronApplication | undefined
+  try {
+    await createSubtitleVideoFixture(join(root, 'source'))
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: join(root, 'source'),
+      outputPath: join(root, 'source')
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.getByRole('tab', { name: 'Folder batch' }).click()
+    await page.getByRole('button', { name: 'Choose video folder' }).click()
+    const targetLanguage = page.getByRole('combobox', { name: 'Target language' })
+    await targetLanguage.click()
+    await page.getByRole('option', { name: 'Vietnamese' }).click()
+    await expect(page.getByRole('button', { name: 'Output folder: result' })).toBeVisible()
+    const reviewButton = page.getByRole('button', { name: 'Review readiness' })
+    await expect(reviewButton).toBeEnabled()
+    await reviewButton.click()
+    await expect(
+      page.getByText(/Subtitle track 1 → Vietnamese · input\.vietnamese\.mkv/)
+    ).toBeVisible()
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+})
+
+test('uses source-folder result directory for default batch output', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-batch-output-'))
+  const sourceFolder = join(root, 'source')
+  let app: ElectronApplication | undefined
+  let mock: Mock9router | undefined
+  try {
+    const fixture = await createSubtitleVideoFixture(sourceFolder)
+    mock = await startMock9router()
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: sourceFolder,
+      outputPath: fixture.outputPath
+    })
+    const page = await app.firstWindow()
+    await configureMockRouter(page, mock)
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.getByRole('tab', { name: 'Folder batch' }).click()
+    await page.getByRole('button', { name: 'Choose video folder' }).click()
+    await expect(page.getByRole('button', { name: 'Output folder: result' })).toBeVisible()
+    const targetLanguage = page.getByRole('combobox', { name: 'Target language' })
+    await targetLanguage.click()
+    await page.getByRole('option', { name: 'Vietnamese' }).click()
+    const reviewButton = page.getByRole('button', { name: 'Review readiness' })
+    await expect(reviewButton).toBeEnabled()
+    await reviewButton.click()
+    await expect(page.getByText(/input\.vietnamese\.mkv/)).toBeVisible()
+    await page.getByRole('button', { name: 'Continue with ready videos' }).click()
+    await expect(page.getByText(/1 completed · 0 failed/)).toBeVisible({ timeout: 60_000 })
+    await expect(
+      readFile(join(sourceFolder, 'result', 'input.vietnamese.mkv'))
+    ).resolves.toBeTruthy()
   } finally {
     try {
       await app?.close()
