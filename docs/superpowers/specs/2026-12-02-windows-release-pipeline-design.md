@@ -18,7 +18,7 @@ Use one GitHub Actions workflow with a Trivy job and dependent release jobs. Pre
 - Pull requests run the Trivy scan only. They do not package or publish a release.
 - A push to `main` can proceed to packaging only after the Trivy job succeeds.
 - `package.json`'s semantic version controls releases. Publish only when the version has not already been released; otherwise skip release creation. The release tag is `v<version>` (for example, `v1.0.0`).
-- A release is created automatically from the commit on `main` that contains the version bump. Generate release notes from the repository history.
+- The repository has no releases yet, so the first successful `main` push after enabling the workflow will publish the current `v1.0.0`. After that, a release is created automatically when a `main` commit changes `package.json` to a version that has not already been released. Generate release notes from the repository history.
 
 ## Windows artifacts
 
