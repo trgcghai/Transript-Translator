@@ -8,6 +8,15 @@
 - Cài FFmpeg và FFprobe, đồng thời thêm cả hai vào `PATH`. Kiểm tra bằng `ffmpeg -version` và `ffprobe -version`.
 - Cấu hình các dịch vụ trong tab **Connections**; xử lý video bằng âm thanh cần model speech-to-text.
 
+## Tải ứng dụng Windows
+
+Tải bản mới nhất từ [GitHub Releases](https://github.com/trgcghai/Transript-Translator/releases/latest):
+
+- `Transcript-Translator-<version>-Setup-x64.exe`: bộ cài đặt Windows 64-bit.
+- `Transcript-Translator-<version>-portable-x64.exe`: bản portable Windows 64-bit, không cần cài đặt.
+
+FFmpeg và FFprobe không được đóng gói kèm ứng dụng; hãy cài riêng và thêm cả hai vào `PATH`. Các bản phát hành ban đầu chưa được ký số, vì vậy Windows có thể hiển thị cảnh báo nhà phát hành không xác định hoặc SmartScreen. Trang release cũng cung cấp ZIP và tarball của mã nguồn tương ứng với tag.
+
 ## Chạy ứng dụng
 
 ```sh
