@@ -130,6 +130,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 0 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -153,6 +154,7 @@ describe('VideoJobManager', () => {
     expect(manager.isRunning()).toBe(false)
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 0 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -169,6 +171,7 @@ describe('VideoJobManager', () => {
     await expect(
       manager.start({
         videoPath: 'C:/media/movie.mkv',
+        durationSeconds: 2,
         source: { kind: 'subtitle', streamIndex: 3 },
         sourceSubtitleCodecs: ['ass'],
         targetLanguage: 'French',
@@ -193,6 +196,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -219,6 +223,7 @@ describe('VideoJobManager', () => {
     })
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -254,6 +259,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -293,6 +299,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -328,6 +335,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -374,6 +382,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -406,6 +415,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'French',
@@ -440,7 +450,9 @@ describe('VideoJobManager', () => {
           audioPath = path
           await writeFile(path, 'temporary audio')
         },
-        transcribeAudio: async (_settings, path, language) => {
+        transcribeAudio: async (_settings, path, language, durationSeconds, signal) => {
+          expect(durationSeconds).toBe(2)
+          expect(signal).toBeInstanceOf(AbortSignal)
           calls.push(`transcribe:${language}`)
           expect(path).toBe(audioPath)
           expect(await readFile(path, 'utf8')).toBe('temporary audio')
@@ -464,6 +476,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       sourceSubtitleCodecs: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
@@ -478,6 +491,25 @@ describe('VideoJobManager', () => {
     expect(muxArgs).toContain('title=Original transcript (en)')
     expect(muxArgs).toContain('title=Translated subtitles (French)')
     expect(jobId).toBe(events.at(-1)?.jobId)
+  })
+
+  it('rejects audio jobs with an invalid video duration', async () => {
+    const extractAudio = vi.fn(async () => {
+      throw new Error('Audio extraction should not start.')
+    })
+    const manager = new VideoJobManager(() => {}, { extractAudio })
+
+    await expect(
+      manager.start({
+        videoPath: 'input.mkv',
+        durationSeconds: 0,
+        sourceSubtitleCodecs: [],
+        source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
+        targetLanguage: 'French',
+        outputPath: 'output.mkv'
+      })
+    ).rejects.toThrow('Invalid audio transcription duration.')
+    expect(extractAudio).not.toHaveBeenCalled()
   })
 
   it('emits distinct audio extraction and transcription progress phases', async () => {
@@ -503,6 +535,7 @@ describe('VideoJobManager', () => {
 
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       sourceSubtitleCodecs: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
@@ -548,6 +581,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       sourceSubtitleCodecs: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
@@ -581,7 +615,7 @@ describe('VideoJobManager', () => {
         {
           tempRoot: root,
           extractAudio: async (_video, _index, path) => writeFile(path, 'audio'),
-          transcribeAudio: async (_settings, _path, _language, signal) => {
+          transcribeAudio: async (_settings, _path, _language, _durationSeconds, signal) => {
             startedTranscribing()
             if (mode === 'failure') throw new Error('upload failed')
             await new Promise<void>((_resolve, reject) => {
@@ -597,6 +631,7 @@ describe('VideoJobManager', () => {
       )
       const { jobId } = await manager.start({
         videoPath: 'input.mkv',
+        durationSeconds: 2,
         sourceSubtitleCodecs: [],
         source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
         targetLanguage: 'French',
@@ -636,6 +671,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       sourceSubtitleCodecs: ['ass'],
       source: { kind: 'subtitle', streamIndex: 3 },
       targetLanguage: 'French',
@@ -684,6 +720,7 @@ describe('VideoJobManager', () => {
 
     await manager.start({
       videoPath: 'input.mkv',
+      durationSeconds: 2,
       sourceSubtitleCodecs: ['ass'],
       source: { kind: 'subtitle', streamIndex: 3 },
       targetLanguage: 'French',
@@ -706,6 +743,7 @@ describe('VideoJobManager', () => {
     await expect(
       manager.start({
         videoPath: source,
+        durationSeconds: 2,
         source: { kind: 'subtitle', streamIndex: 3 },
         sourceSubtitleCodecs: ['ass'],
         targetLanguage: 'French',

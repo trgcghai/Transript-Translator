@@ -20,6 +20,7 @@ function queueHarness(startVideo: (input: VideoJobInput, jobId: string) => void)
     displayName: `${entryId}.mp4`,
     video: {
       videoPath: `/${entryId}.mp4`,
+      durationSeconds: 2,
       source: { kind: 'subtitle' as const, streamIndex: 0 },
       sourceSubtitleCodecs: ['ass'],
       targetLanguage: 'vi',

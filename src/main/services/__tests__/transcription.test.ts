@@ -54,6 +54,7 @@ describe('transcribeAudio', () => {
       connectionSettings,
       audioPath,
       'en',
+      10,
       new AbortController().signal
     )
 
@@ -84,6 +85,7 @@ describe('transcribeAudio', () => {
       { ...connectionSettings, ninerouterSttModel: 'elevenlabs/scribe_v2' },
       audioPath,
       'en',
+      10,
       new AbortController().signal
     )
 
@@ -102,7 +104,7 @@ describe('transcribeAudio', () => {
     })
     globalThis.fetch = fetchMock as typeof fetch
 
-    await transcribeAudio(connectionSettings, audioPath, 'vi', new AbortController().signal)
+    await transcribeAudio(connectionSettings, audioPath, 'vi', 10, new AbortController().signal)
 
     const form = fetchMock.mock.calls[0][1]?.body as FormData
     expect(form.get('language')).toBe('vi')
@@ -117,7 +119,7 @@ describe('transcribeAudio', () => {
     })
     globalThis.fetch = fetchMock as typeof fetch
 
-    await transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    await transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
 
     const request = fetchMock.mock.calls[0][1] as RequestInit
     const form = request.body as FormData
@@ -136,6 +138,7 @@ describe('transcribeAudio', () => {
         { ...connectionSettings, ninerouterSttModel: '' },
         'unused.mp3',
         'en',
+        10,
         new AbortController().signal
       )
     ).rejects.toThrow('9router speech transcription is not configured.')
@@ -149,7 +152,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router transcription failed (413).')
   })
 
@@ -168,7 +171,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router transcription failed (400).')
 
     await expect(
@@ -195,7 +198,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router returned an empty transcription.')
   })
 
@@ -211,7 +214,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'ja', 10, new AbortController().signal)
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
@@ -228,7 +231,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'ja', 10, new AbortController().signal)
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
@@ -241,7 +244,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'ja', 10, new AbortController().signal)
     ).resolves.toBe(
       '1\n00:00:00,125 --> 00:00:01,500\nこんにちは\n\n2\n00:00:01,500 --> 00:00:03,789\n世界\n'
     )
@@ -261,7 +264,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
     await expect(
       readFile(join(audioDirectory, '9router-transcription-response.txt'), 'utf8')
@@ -277,7 +280,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
@@ -292,7 +295,7 @@ describe('transcribeAudio', () => {
     ) as typeof fetch
 
     await expect(
-      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+      transcribeAudio(connectionSettings, audioPath, 'en', 10, new AbortController().signal)
     ).rejects.toThrow('9router transcription response is too large.')
   })
 
@@ -313,7 +316,7 @@ describe('transcribeAudio', () => {
     )
     globalThis.fetch = fetchMock as typeof fetch
     const controller = new AbortController()
-    const request = transcribeAudio(connectionSettings, audioPath, 'en', controller.signal)
+    const request = transcribeAudio(connectionSettings, audioPath, 'en', 10, controller.signal)
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
     controller.abort()
 

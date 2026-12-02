@@ -67,6 +67,7 @@ export async function transcribeAudio(
   settings: ConnectionSettings,
   audioPath: string,
   sourceLanguage: string,
+  _durationSeconds: number,
   signal: AbortSignal
 ): Promise<string> {
   const baseUrl = settings.ninerouterBaseUrl.trim().replace(/\/+$/, '')

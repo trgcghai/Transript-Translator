@@ -445,6 +445,7 @@ ipcMain.handle('video:batch-start', async (event, batchId: unknown) => {
       displayName: entry.displayName,
       video: {
         videoPath: video.path,
+        durationSeconds: video.inspection.durationSeconds,
         source: selection.source,
         sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
         targetLanguage: selection.targetLanguage.trim(),
@@ -603,6 +604,7 @@ ipcMain.handle(
     try {
       const started = await videoJobManager.start({
         videoPath: video.path,
+        durationSeconds: video.inspection.durationSeconds,
         source,
         sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
         targetLanguage,

@@ -51,6 +51,7 @@ type TranscribeAudio = (
   settings: ConnectionSettings,
   audioPath: string,
   sourceLanguage: string,
+  durationSeconds: number,
   signal: AbortSignal
 ) => Promise<string>
 type RunProcess = (command: string, args: string[], signal: AbortSignal) => Promise<void>
@@ -61,6 +62,7 @@ export type VideoJobSource =
 
 export interface VideoJobInput {
   videoPath: string
+  durationSeconds: number
   source: VideoJobSource
   sourceSubtitleCodecs: string[]
   targetLanguage: string
@@ -272,6 +274,12 @@ export class VideoJobManager {
     if (input.source.kind === 'audio' && !/^[a-z]{2}$/.test(input.source.sourceLanguage)) {
       throw new Error('Invalid source language.')
     }
+    if (
+      input.source.kind === 'audio' &&
+      (!Number.isFinite(input.durationSeconds) || input.durationSeconds <= 0)
+    ) {
+      throw new Error('Invalid audio transcription duration.')
+    }
     const jobId = randomUUID()
     const entry: JobEntry = { controller: new AbortController(), promise: Promise.resolve() }
     this.jobs.set(jobId, entry)
@@ -357,6 +365,7 @@ export class VideoJobManager {
             this.getConnectionSettings(),
             audioPath,
             input.source.sourceLanguage,
+            input.durationSeconds,
             signal
           )
         } finally {
