@@ -26,8 +26,8 @@ describe('buildMuxArgs', () => {
     const args = buildMuxArgs(
       'input.mp4',
       [
-        { path: 'source.srt', title: 'Original transcript (English)', language: 'en' },
-        { path: 'translated.srt', title: 'Translated subtitles (French)', language: 'fr' }
+        { path: 'source.srt', language: 'en' },
+        { path: 'translated.srt', language: 'fr' }
       ],
       'output.mkv',
       []
@@ -47,11 +47,11 @@ describe('buildMuxArgs', () => {
     const args = buildMuxArgs(
       'input.mp4',
       [
-        { path: 'source.srt', title: 'Original transcript', language: 'en' },
-        { path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }
+        { path: 'source.srt', language: 'en' },
+        { path: 'translated.srt', language: 'fr' }
       ],
       'output.mkv',
-      ['ass']
+      [{ index: 4, codec: 'ass', kind: 'text' }]
     )
 
     expect(args).toContain('0:s?')
@@ -59,37 +59,44 @@ describe('buildMuxArgs', () => {
     expect(args).toContain('2:0')
     expect(args).toContain('-c:s')
     expect(args).toContain('copy')
+    expect(args).toContain('title=und - ass')
+    expect(args).toContain('language=und')
   })
 
   it('converts source mov_text subtitle streams for Matroska', () => {
     const args = buildMuxArgs(
       'input.mp4',
-      [{ path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }],
+      [{ path: 'translated.srt', language: 'fr' }],
       'output.mkv',
-      ['mov_text']
+      [{ index: 4, language: 'fr', codec: 'mov_text', kind: 'text' }]
     )
 
     expect(args).toContain('-c:s:0')
     expect(args).toContain('srt')
   })
 
-  it('sets generated track titles and languages after retained source tracks', () => {
+  it('sets canonical titles and languages on retained and generated tracks', () => {
     const args = buildMuxArgs(
       'input.mp4',
       [
-        { path: 'source.srt', title: 'Original transcript', language: 'en' },
-        { path: 'translated.srt', title: 'Translated subtitles', language: 'fr' }
+        { path: 'source.srt', language: 'en' },
+        { path: 'translated.srt', language: 'fr' }
       ],
       'output.mkv',
-      ['ass', 'subrip']
+      [
+        { index: 2, language: 'eng', title: 'Old English title', codec: 'ass', kind: 'text' },
+        { index: 3, title: 'Old title', codec: 'mov_text', kind: 'text' }
+      ]
     )
 
-    expect(args).toContain('-metadata:s:s:2')
-    expect(args).toContain('title=Original transcript')
+    expect(args).toContain('title=en - ass')
     expect(args).toContain('language=en')
+    expect(args).toContain('title=und - subrip')
+    expect(args).toContain('language=und')
+    expect(args).toContain('-metadata:s:s:2')
+    expect(args).toContain('title=en - subrip')
     expect(args).toContain('-metadata:s:s:3')
-    expect(args).toContain('title=Translated subtitles')
-    expect(args).toContain('language=fr')
+    expect(args).toContain('title=fr - subrip')
   })
 
   it('sanitizes the target language in a default output filename', () => {
@@ -132,7 +139,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 0 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
     })
@@ -156,7 +163,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 0 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: 'output.mkv'
     })
@@ -173,7 +180,7 @@ describe('VideoJobManager', () => {
         videoPath: 'C:/media/movie.mkv',
         durationSeconds: 2,
         source: { kind: 'subtitle', streamIndex: 3 },
-        sourceSubtitleCodecs: ['ass'],
+        sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
         targetLanguage: 'French',
         outputPath: 'c:/MEDIA/MOVIE.MKV'
       })
@@ -198,7 +205,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: 'output.mkv'
     })
@@ -225,7 +232,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: 'output.mkv'
     })
@@ -261,7 +268,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
     })
@@ -301,7 +308,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: output,
       overwriteAllowed: true
@@ -337,7 +344,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
     })
@@ -384,7 +391,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: output,
       overwriteAllowed: true
@@ -417,7 +424,7 @@ describe('VideoJobManager', () => {
       videoPath: 'input.mkv',
       durationSeconds: 2,
       source: { kind: 'subtitle', streamIndex: 3 },
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
     })
@@ -477,7 +484,7 @@ describe('VideoJobManager', () => {
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
       durationSeconds: 2,
-      sourceSubtitleCodecs: [],
+      sourceSubtitles: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -488,8 +495,10 @@ describe('VideoJobManager', () => {
     expect(calls).toEqual(['extract:5', 'transcribe:en', 'translate', 'mux'])
     expect(muxArgs.some((arg) => arg.endsWith('source.srt'))).toBe(true)
     expect(muxArgs.some((arg) => arg.endsWith('translated.srt'))).toBe(true)
-    expect(muxArgs).toContain('title=Original transcript (en)')
-    expect(muxArgs).toContain('title=Translated subtitles (French)')
+    expect(muxArgs).toContain('title=en - subrip')
+    expect(muxArgs).toContain('language=en')
+    expect(muxArgs).toContain('title=fr - subrip')
+    expect(muxArgs).toContain('language=fr')
     expect(jobId).toBe(events.at(-1)?.jobId)
   })
 
@@ -503,7 +512,7 @@ describe('VideoJobManager', () => {
       manager.start({
         videoPath: 'input.mkv',
         durationSeconds: 0,
-        sourceSubtitleCodecs: [],
+        sourceSubtitles: [],
         source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
         targetLanguage: 'French',
         outputPath: 'output.mkv'
@@ -536,7 +545,7 @@ describe('VideoJobManager', () => {
     const { jobId } = await manager.start({
       videoPath: 'input.mkv',
       durationSeconds: 2,
-      sourceSubtitleCodecs: [],
+      sourceSubtitles: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -582,7 +591,7 @@ describe('VideoJobManager', () => {
     await manager.start({
       videoPath: 'input.mkv',
       durationSeconds: 2,
-      sourceSubtitleCodecs: [],
+      sourceSubtitles: [],
       source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -632,7 +641,7 @@ describe('VideoJobManager', () => {
       const { jobId } = await manager.start({
         videoPath: 'input.mkv',
         durationSeconds: 2,
-        sourceSubtitleCodecs: [],
+        sourceSubtitles: [],
         source: { kind: 'audio', streamIndex: 5, sourceLanguage: 'en' },
         targetLanguage: 'French',
         outputPath: join(root, 'output.mkv')
@@ -672,7 +681,7 @@ describe('VideoJobManager', () => {
     await manager.start({
       videoPath: 'input.mkv',
       durationSeconds: 2,
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       source: { kind: 'subtitle', streamIndex: 3 },
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -721,7 +730,7 @@ describe('VideoJobManager', () => {
     await manager.start({
       videoPath: 'input.mkv',
       durationSeconds: 2,
-      sourceSubtitleCodecs: ['ass'],
+      sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
       source: { kind: 'subtitle', streamIndex: 3 },
       targetLanguage: 'French',
       outputPath: join(root, 'output.mkv')
@@ -745,7 +754,7 @@ describe('VideoJobManager', () => {
         videoPath: source,
         durationSeconds: 2,
         source: { kind: 'subtitle', streamIndex: 3 },
-        sourceSubtitleCodecs: ['ass'],
+        sourceSubtitles: [{ index: 3, codec: 'ass', kind: 'text' }],
         targetLanguage: 'French',
         outputPath: output,
         overwriteAllowed: true

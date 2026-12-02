@@ -447,7 +447,7 @@ ipcMain.handle('video:batch-start', async (event, batchId: unknown) => {
         videoPath: video.path,
         durationSeconds: video.inspection.durationSeconds,
         source: selection.source,
-        sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
+        sourceSubtitles: video.inspection.subtitles,
         targetLanguage: selection.targetLanguage.trim(),
         outputPath: join(directory.path, ready.outputName),
         overwriteAllowed: reviewed.overwriteApprovedEntryIds.includes(entry.entryId)
@@ -606,7 +606,7 @@ ipcMain.handle(
         videoPath: video.path,
         durationSeconds: video.inspection.durationSeconds,
         source,
-        sourceSubtitleCodecs: video.inspection.subtitles.map((subtitle) => subtitle.codec),
+        sourceSubtitles: video.inspection.subtitles,
         targetLanguage,
         outputPath,
         overwriteAllowed

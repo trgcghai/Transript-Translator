@@ -15,12 +15,13 @@ import { tmpdir } from 'os'
 import { basename, dirname, extname, join, resolve } from 'path'
 import { randomUUID } from 'crypto'
 import { promisify } from 'util'
-import type { VideoJobEvent } from '../../shared/video-types'
+import type { SubtitleStream, VideoJobEvent } from '../../shared/video-types'
 import type { ConnectionSettings } from '../../shared/connection-types'
 import { emptyConnectionSettings } from '../../shared/connection-types'
 import { extractAudio } from '../media/audio'
 import { extractSubtitle } from '../media/subtitles'
 import { parseSrt, serializeSrt } from '../media/subtitles'
+import { languageKeyFromTargetName, normalizeSubtitleLanguage } from '../media/subtitle-metadata'
 import { transcribeAudio } from '../services/transcription'
 import type { SubtitleCue } from '../media/subtitles'
 import { translateCues } from '../services/translation'
@@ -64,7 +65,7 @@ export interface VideoJobInput {
   videoPath: string
   durationSeconds: number
   source: VideoJobSource
-  sourceSubtitleCodecs: string[]
+  sourceSubtitles: SubtitleStream[]
   targetLanguage: string
   outputPath: string
   overwriteAllowed?: boolean
@@ -115,7 +116,7 @@ export function buildMuxArgs(
   videoPath: string,
   tracks: GeneratedSubtitleTrack[],
   outputPath: string,
-  sourceSubtitleCodecs: string[]
+  sourceSubtitles: SubtitleStream[]
 ): string[] {
   const args = ['-v', 'error', '-n', '-i', videoPath]
   for (const track of tracks) args.push('-i', track.path)
@@ -138,16 +139,28 @@ export function buildMuxArgs(
     'copy'
   )
   tracks.forEach((_, index) => args.push('-map', `${index + 1}:0`))
-  sourceSubtitleCodecs.forEach((codec, index) => {
-    if (codec === 'mov_text') args.push(`-c:s:${index}`, 'srt')
+  sourceSubtitles.forEach((subtitle, index) => {
+    const outputCodec = subtitle.codec === 'mov_text' ? 'subrip' : subtitle.codec.toLowerCase()
+    const language = normalizeSubtitleLanguage(subtitle.language)
+    if (subtitle.codec === 'mov_text') args.push(`-c:s:${index}`, 'srt')
+    args.push(
+      `-metadata:s:s:${index}`,
+      `title=${sanitizeMetadata(`${language} - ${outputCodec}`)}`,
+      `-metadata:s:s:${index}`,
+      `language=${language}`
+    )
   })
   tracks.forEach((track, index) => {
-    const subtitleIndex = sourceSubtitleCodecs.length + index
-    args.push(`-c:s:${subtitleIndex}`, 'srt', `-metadata:s:s:${subtitleIndex}`)
-    args.push(`title=${sanitizeMetadata(track.title)}`)
-    if (track.language) {
-      args.push(`-metadata:s:s:${subtitleIndex}`, `language=${sanitizeMetadata(track.language)}`)
-    }
+    const subtitleIndex = sourceSubtitles.length + index
+    const language = normalizeSubtitleLanguage(track.language)
+    args.push(
+      `-c:s:${subtitleIndex}`,
+      'srt',
+      `-metadata:s:s:${subtitleIndex}`,
+      `title=${language} - subrip`,
+      `-metadata:s:s:${subtitleIndex}`,
+      `language=${language}`
+    )
   })
   args.push('-f', 'matroska', outputPath)
   return args
@@ -155,8 +168,7 @@ export function buildMuxArgs(
 
 export interface GeneratedSubtitleTrack {
   path: string
-  title: string
-  language?: string
+  language: string
 }
 
 function sanitizeMetadata(value: string): string {
@@ -332,6 +344,7 @@ export class VideoJobManager {
     })
     try {
       startStage('preparing')
+      const targetLanguageKey = languageKeyFromTargetName(input.targetLanguage)
       jobDirectory = await mkdtemp(join(this.tempRoot, 'transcript-translator-'))
       const extractedPath = join(jobDirectory, 'source.srt')
       const translatedPath = join(jobDirectory, 'translated.srt')
@@ -378,7 +391,6 @@ export class VideoJobManager {
         await writeFile(extractedPath, serializeSrt(sourceCues), 'utf8')
         generatedTracks.push({
           path: extractedPath,
-          title: `Original transcript (${input.source.sourceLanguage})`,
           language: input.source.sourceLanguage
         })
       }
@@ -404,23 +416,13 @@ export class VideoJobManager {
       })
       startStage('writing-subtitles')
       await writeFile(translatedPath, serializeSrt(translatedCues), 'utf8')
+      generatedTracks.push({ path: translatedPath, language: targetLanguageKey })
 
       startStage('muxing')
       this.emit({ jobId, phase: 'muxing', percent: 75 })
       await this.runProcess(
         'ffmpeg',
-        buildMuxArgs(
-          input.videoPath,
-          [
-            ...generatedTracks,
-            {
-              path: translatedPath,
-              title: `Translated subtitles (${input.targetLanguage})`
-            }
-          ],
-          stagedOutput,
-          input.sourceSubtitleCodecs
-        ),
+        buildMuxArgs(input.videoPath, generatedTracks, stagedOutput, input.sourceSubtitles),
         signal
       )
       signal.throwIfAborted()
