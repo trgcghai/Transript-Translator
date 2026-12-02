@@ -9,3 +9,8 @@ test-results/
 .env
 .env.*
 !.env.example
+
+/e2e/resources
+/9router-transcription-response.json
+/9router-transcription-http-error.json
+/9router-transcription-response.txt

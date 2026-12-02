@@ -77,14 +77,19 @@ export async function startMock9router(): Promise<Mock9router> {
         headers: { 'content-type': contentType }
       }).formData()
       const file = form.get('file')
+      const responseFormat = String(form.get('response_format') ?? '')
       transcriptionRequests.push({
         model: String(form.get('model') ?? ''),
         language: String(form.get('language') ?? ''),
-        responseFormat: String(form.get('response_format') ?? ''),
+        responseFormat,
         hasAudioFile: file instanceof Blob && file.size > 0
       })
+      if (responseFormat !== 'srt') {
+        response.writeHead(400, { Connection: 'close' }).end()
+        return
+      }
       response
-        .writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' })
+        .writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' })
         .end('1\n00:00:00,000 --> 00:00:01,000\nこんにちは\n')
     })().catch((error: unknown) => {
       console.error('Mock 9router request failed:', error)

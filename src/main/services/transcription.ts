@@ -1,6 +1,8 @@
 import { openAsBlob } from 'fs'
+import { writeFile } from 'fs/promises'
+import { join } from 'path'
 import type { ConnectionSettings } from '../../shared/connection-types'
-import { parseSrt } from '../media/subtitles'
+import { parseSrt, serializeSrt } from '../media/subtitles'
 
 const maxResponseBytes = 25 * 1024 * 1024
 const requestTimeoutMs = 15 * 60 * 1000
@@ -33,6 +35,34 @@ async function readLimitedText(response: Response): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
+async function saveResponseForDebug(body: string): Promise<void> {
+  const filePath = join(process.cwd(), '9router-transcription-response.txt')
+  try {
+    await writeFile(filePath, body, 'utf8')
+    console.log(`Saved 9router transcription response to ${filePath}`)
+  } catch (error) {
+    console.error(`Could not save 9router transcription response to ${filePath}.`, error)
+  }
+}
+
+async function saveHttpErrorForDebug(response: Response, body: string): Promise<void> {
+  const filePath = join(process.cwd(), '9router-transcription-http-error.json')
+  const diagnostic = {
+    status: response.status,
+    statusText: response.statusText,
+    contentType: response.headers.get('content-type'),
+    body
+  }
+  try {
+    await writeFile(filePath, JSON.stringify(diagnostic, null, 2), 'utf8')
+    console.error('9router transcription HTTP error response:', diagnostic)
+    console.log(`Saved 9router transcription HTTP error to ${filePath}`)
+  } catch (error) {
+    console.error('9router transcription HTTP error response:', diagnostic)
+    console.error(`Could not save 9router transcription HTTP error to ${filePath}.`, error)
+  }
+}
+
 export async function transcribeAudio(
   settings: ConnectionSettings,
   audioPath: string,
@@ -55,29 +85,42 @@ export async function transcribeAudio(
   form.set('file', audio, 'audio.mp3')
   form.set('language', sourceLanguage)
   form.set('response_format', 'srt')
+  if (/scribe[_-]v\d+$/i.test(model)) {
+    // 9Router's Scribe adapter requires both to render timed subtitles.
+    form.set('diarize', 'true')
+    form.set('timestamps_granularity', 'word')
+  }
 
   const response = await fetch(new URL(`${baseUrl}/audio/transcriptions`), {
     method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}` },
+    headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
     body: form,
     signal: AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)])
   })
   if (!response.ok) {
-    await response.body?.cancel()
+    const body = await readLimitedText(response)
+    await saveHttpErrorForDebug(response, body)
     throw new Error(`9router transcription failed (${response.status}).`)
   }
 
   const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
-  if (contentType === 'text/event-stream' || (contentType && isJsonContentType(contentType))) {
+  if (contentType === 'text/event-stream') {
+    console.log('contentType: ', contentType)
     await response.body?.cancel()
     throw new Error('9router returned an invalid SRT transcription.')
   }
-  const srt = await readLimitedText(response)
-  if (!srt.trim()) throw new Error('9router returned an empty transcription.')
+  const body = await readLimitedText(response)
+  if (!body.trim()) throw new Error('9router returned an empty transcription.')
+  if (contentType && isJsonContentType(contentType)) {
+    await saveResponseForDebug(body)
+    throw new Error('9router returned an invalid SRT transcription.')
+  }
   try {
-    if (!parseSrt(srt).length) throw new Error('The transcription contains no cues.')
+    const cues = parseSrt(body)
+    if (!cues.length) throw new Error('The transcription contains no cues.')
+    return serializeSrt(cues)
   } catch (error) {
+    await saveResponseForDebug(body)
     throw new Error('9router returned an invalid SRT transcription.', { cause: error })
   }
-  return srt
 }

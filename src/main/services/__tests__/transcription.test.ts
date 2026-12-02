@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ const connectionSettings: ConnectionSettings = {
 }
 let audioDirectory: string
 let audioPath: string
+let originalWorkingDirectory: string
 
 async function createAudioFile(): Promise<string> {
   audioDirectory = await mkdtemp(join(tmpdir(), 'transcription-test-'))
@@ -23,15 +24,20 @@ async function createAudioFile(): Promise<string> {
   return audioPath
 }
 
-function srtResponse(body = '1\n00:00:00,000 --> 00:00:01,000\nHello\n'): Response {
-  return new Response(body, { status: 200, headers: { 'content-type': 'text/plain' } })
+function srtResponse(
+  body = '1\n00:00:00,000 --> 00:00:01,000\nHello\n',
+  contentType = 'text/plain'
+): Response {
+  return new Response(body, { status: 200, headers: { 'content-type': contentType } })
 }
 
 afterEach(async () => {
   globalThis.fetch = originalFetch
+  if (originalWorkingDirectory) process.chdir(originalWorkingDirectory)
   if (audioDirectory) await rm(audioDirectory, { recursive: true, force: true })
   audioDirectory = ''
   audioPath = ''
+  originalWorkingDirectory = ''
 })
 
 describe('transcribeAudio', () => {
@@ -51,7 +57,7 @@ describe('transcribeAudio', () => {
       new AbortController().signal
     )
 
-    expect(result).toContain('Hello')
+    expect(result).toBe('1\n00:00:00,000 --> 00:00:01,000\nHello\n')
     expect(String(fetchMock.mock.calls[0][0])).toBe(
       'https://router.example/v1/audio/transcriptions'
     )
@@ -59,6 +65,32 @@ describe('transcribeAudio', () => {
     expect(request.method).toBe('POST')
     expect(request.body).toBeInstanceOf(FormData)
     expect(new Headers(request.headers).has('content-type')).toBe(false)
+    expect(new Headers(request.headers).get('accept')).toBe('application/json')
+    expect((request.body as FormData).get('response_format')).toBe('srt')
+    expect((request.body as FormData).get('diarize')).toBeNull()
+    expect((request.body as FormData).get('timestamps_granularity')).toBeNull()
+  })
+
+  it('enables timestamps and diarization for ElevenLabs Scribe SRT output', async () => {
+    await createAudioFile()
+    const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+      void _url
+      void _init
+      return srtResponse()
+    })
+    globalThis.fetch = fetchMock as typeof fetch
+
+    await transcribeAudio(
+      { ...connectionSettings, ninerouterSttModel: 'elevenlabs/scribe_v2' },
+      audioPath,
+      'en',
+      new AbortController().signal
+    )
+
+    const form = fetchMock.mock.calls[0][1]?.body as FormData
+    expect(form.get('response_format')).toBe('srt')
+    expect(form.get('diarize')).toBe('true')
+    expect(form.get('timestamps_granularity')).toBe('word')
   })
 
   it('includes the selected source language', async () => {
@@ -121,9 +153,46 @@ describe('transcribeAudio', () => {
     ).rejects.toThrow('9router transcription failed (413).')
   })
 
+  it('saves the HTTP error response body for debugging', async () => {
+    await createAudioFile()
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
+    const body = JSON.stringify({ error: { message: 'Unsupported response_format' } })
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 400,
+          statusText: 'Bad Request',
+          headers: { 'content-type': 'application/json' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
+    ).rejects.toThrow('9router transcription failed (400).')
+
+    await expect(
+      readFile(join(audioDirectory, '9router-transcription-http-error.json'), 'utf8')
+    ).resolves.toBe(
+      JSON.stringify(
+        {
+          status: 400,
+          statusText: 'Bad Request',
+          contentType: 'application/json',
+          body
+        },
+        null,
+        2
+      )
+    )
+  })
+
   it('rejects an empty transcription response', async () => {
     await createAudioFile()
-    globalThis.fetch = vi.fn(async () => srtResponse('   ')) as typeof fetch
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response('   ', { status: 200, headers: { 'content-type': 'application/json' } })
+    ) as typeof fetch
 
     await expect(
       transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
@@ -131,11 +200,12 @@ describe('transcribeAudio', () => {
   })
 
   it.each([
-    ['JSON', '{"text":"not an SRT response"}', 'application/json'],
     ['SSE', 'data: {"text":"partial"}\n\n', 'text/event-stream'],
     ['plain text', 'the service returned an error page', 'text/plain']
   ])('rejects a %s transcription body without exposing it', async (_kind, body, contentType) => {
     await createAudioFile()
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
     globalThis.fetch = vi.fn(
       async () => new Response(body, { status: 200, headers: { 'content-type': contentType } })
     ) as typeof fetch
@@ -145,44 +215,65 @@ describe('transcribeAudio', () => {
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
-  it('accepts timestamp-first SRT returned as plain text', async () => {
+  it('rejects a JSON response when SRT output was requested', async () => {
     await createAudioFile()
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
     globalThis.fetch = vi.fn(
       async () =>
-        new Response('00:00:00,000 --> 00:00:01,000\nこんにちは\n', {
+        new Response(JSON.stringify({ text: 'private provider response' }), {
           status: 200,
-          headers: { 'content-type': 'text/plain; charset=utf-8' }
+          headers: { 'content-type': 'application/json' }
         })
     ) as typeof fetch
 
     await expect(
       transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
-    ).resolves.toContain('こんにちは')
+    ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
-  it('accepts numbered SRT with the SubRip media type', async () => {
+  it('normalizes SRT cues returned by 9router', async () => {
     await createAudioFile()
+    globalThis.fetch = vi.fn(async () =>
+      srtResponse(
+        '00:00:00,125 --> 00:00:01,500\nこんにちは\n\n00:00:01,500 --> 00:00:03,789\n世界\n'
+      )
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'ja', new AbortController().signal)
+    ).resolves.toBe(
+      '1\n00:00:00,125 --> 00:00:01,500\nこんにちは\n\n2\n00:00:01,500 --> 00:00:03,789\n世界\n'
+    )
+  })
+
+  it('saves an invalid SRT response for debugging', async () => {
+    await createAudioFile()
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
+    const rawResponse = 'Hello world...'
     globalThis.fetch = vi.fn(
       async () =>
-        new Response('1\n00:00:00,000 --> 00:00:01,000\nHello\n', {
+        new Response(rawResponse, {
           status: 200,
-          headers: { 'content-type': 'application/x-subrip' }
+          headers: { 'content-type': 'text/plain' }
         })
     ) as typeof fetch
 
     await expect(
       transcribeAudio(connectionSettings, audioPath, 'en', new AbortController().signal)
-    ).resolves.toContain('Hello')
+    ).rejects.toThrow('9router returned an invalid SRT transcription.')
+    await expect(
+      readFile(join(audioDirectory, '9router-transcription-response.txt'), 'utf8')
+    ).resolves.toBe(rawResponse)
   })
 
-  it('rejects malformed SRT timestamps at the transcription boundary', async () => {
+  it('rejects malformed SRT timestamps', async () => {
     await createAudioFile()
-    globalThis.fetch = vi.fn(
-      async () =>
-        new Response('1\n00:xx:00,000 --> 00:00:01,000\nHello\n', {
-          status: 200,
-          headers: { 'content-type': 'text/plain' }
-        })
+    originalWorkingDirectory = process.cwd()
+    process.chdir(audioDirectory)
+    globalThis.fetch = vi.fn(async () =>
+      srtResponse('1\n00:xx:00,000 --> 00:00:01,000\nHello\n')
     ) as typeof fetch
 
     await expect(

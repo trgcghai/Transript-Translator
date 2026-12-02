@@ -128,7 +128,12 @@ test('serves deterministic transcriptions from loopback', async () => {
     expect(response.ok).toBe(true)
     expect(await response.text()).toContain('こんにちは')
     expect(mock.transcriptionRequests).toEqual([
-      { model: 'e2e-stt-model', language: 'ja', responseFormat: 'srt', hasAudioFile: true }
+      {
+        model: 'e2e-stt-model',
+        language: 'ja',
+        responseFormat: 'srt',
+        hasAudioFile: true
+      }
     ])
     expect(mock.chatRequests).toEqual([])
   } finally {
@@ -272,7 +277,12 @@ test('transcribes and translates an audio-only video', async () => {
     ])
     expect(await readFile(translatedSrtPath, 'utf8')).toContain('e2e translated こんにちは')
     expect(mock.transcriptionRequests).toEqual([
-      { model: 'e2e-stt-model', language: 'ja', responseFormat: 'srt', hasAudioFile: true }
+      {
+        model: 'e2e-stt-model',
+        language: 'ja',
+        responseFormat: 'srt',
+        hasAudioFile: true
+      }
     ])
     expect(mock.chatRequests).toEqual([{ model: 'e2e-model', stream: false }])
   } finally {
