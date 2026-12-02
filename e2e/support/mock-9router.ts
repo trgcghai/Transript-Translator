@@ -89,8 +89,8 @@ export async function startMock9router(): Promise<Mock9router> {
         return
       }
       response
-        .writeHead(200, { 'Content-Type': 'text/plain', Connection: 'close' })
-        .end('1\n00:00:00,000 --> 00:00:01,000\nこんにちは\n')
+        .writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' })
+        .end(JSON.stringify({ text: '00:00 こんにちは\n00:01 さようなら' }))
     })().catch((error: unknown) => {
       console.error('Mock 9router request failed:', error)
       if (!response.headersSent) response.writeHead(500)

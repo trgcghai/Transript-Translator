@@ -138,7 +138,9 @@ test('serves deterministic transcriptions from loopback', async () => {
     })
 
     expect(response.ok).toBe(true)
-    expect(await response.text()).toContain('こんにちは')
+    expect(await response.json()).toEqual({
+      text: '00:00 こんにちは\n00:01 さようなら'
+    })
     expect(mock.transcriptionRequests).toEqual([
       {
         model: 'e2e-stt-model',
@@ -318,6 +320,41 @@ test('transcribes and translates an audio-only video', async () => {
       'Original transcript (ja)',
       'Translated subtitles (Vietnamese)'
     ])
+
+    const sourceSrtPath = join(root, 'source-transcript.srt')
+    await execFileAsync('ffmpeg', [
+      '-v',
+      'error',
+      '-y',
+      '-i',
+      fixture.outputPath,
+      '-map',
+      '0:s:0',
+      '-c:s',
+      'srt',
+      sourceSrtPath
+    ])
+    const sourceSrt = await readFile(sourceSrtPath, 'utf8')
+    expect(sourceSrt).toContain('00:00:01,000 --> 00:00:02,')
+    expect(sourceSrt).toContain('さようなら')
+    const finalCueTiming = sourceSrt.trim().split('\n\n').at(-1)?.split('\n')[1]
+    const finalEnd = finalCueTiming?.split(' --> ')[1]
+    const timestamp = /^(\d+):(\d{2}):(\d{2}),(\d{3})$/.exec(finalEnd ?? '')
+    if (!timestamp) throw new Error('The final source transcript cue has no SRT end timestamp.')
+
+    const { stdout: durationOutput } = await execFileAsync('ffprobe', [
+      '-v',
+      'error',
+      '-show_entries',
+      'format=duration',
+      '-of',
+      'default=noprint_wrappers=1:nokey=1',
+      fixture.inputPath
+    ])
+    const finalEndMs =
+      ((Number(timestamp[1]) * 60 + Number(timestamp[2])) * 60 + Number(timestamp[3])) * 1_000 +
+      Number(timestamp[4])
+    expect(finalEndMs).toBe(Math.round(Number(durationOutput.trim()) * 1_000))
 
     const translatedSrtPath = join(root, 'translated-audio.srt')
     await execFileAsync('ffmpeg', [
