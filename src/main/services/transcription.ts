@@ -2,7 +2,7 @@ import { openAsBlob } from 'fs'
 import { writeFile } from 'fs/promises'
 import { join } from 'path'
 import type { ConnectionSettings } from '../../shared/connection-types'
-import { parseSrt, serializeSrt } from '../media/subtitles'
+import { parseSrt, parseTimestampedTranscript, serializeSrt } from '../media/subtitles'
 
 const maxResponseBytes = 25 * 1024 * 1024
 const requestTimeoutMs = 15 * 60 * 1000
@@ -67,7 +67,7 @@ export async function transcribeAudio(
   settings: ConnectionSettings,
   audioPath: string,
   sourceLanguage: string,
-  _durationSeconds: number,
+  durationSeconds: number,
   signal: AbortSignal
 ): Promise<string> {
   const baseUrl = settings.ninerouterBaseUrl.trim().replace(/\/+$/, '')
@@ -113,8 +113,21 @@ export async function transcribeAudio(
   const body = await readLimitedText(response)
   if (!body.trim()) throw new Error('9router returned an empty transcription.')
   if (contentType && isJsonContentType(contentType)) {
-    await saveResponseForDebug(body)
-    throw new Error('9router returned an invalid SRT transcription.')
+    try {
+      const payload: unknown = JSON.parse(body)
+      if (
+        typeof payload !== 'object' ||
+        payload === null ||
+        !('text' in payload) ||
+        typeof payload.text !== 'string'
+      ) {
+        throw new Error('Transcription JSON must contain a string text field.')
+      }
+      return serializeSrt(parseTimestampedTranscript(payload.text, durationSeconds))
+    } catch (error) {
+      await saveResponseForDebug(body)
+      throw new Error('9router returned an invalid SRT transcription.', { cause: error })
+    }
   }
   try {
     const cues = parseSrt(body)

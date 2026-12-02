@@ -235,6 +235,43 @@ describe('transcribeAudio', () => {
     ).rejects.toThrow('9router returned an invalid SRT transcription.')
   })
 
+  it('converts JSON timestamped text into SRT using the video duration', async () => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ text: '00:00 こんにちは\n00:01 さようなら' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'ja', 2, new AbortController().signal)
+    ).resolves.toBe(
+      '1\n00:00:00,000 --> 00:00:01,000\nこんにちは\n\n2\n00:00:01,000 --> 00:00:02,000\nさようなら\n'
+    )
+  })
+
+  it.each([
+    ['malformed JSON', 'not json'],
+    ['missing text', JSON.stringify({ result: '00:00 こんにちは' })],
+    ['non-string text', JSON.stringify({ text: 123 })],
+    ['untimed text', JSON.stringify({ text: 'こんにちは' })]
+  ])('rejects JSON with %s', async (_kind, body) => {
+    await createAudioFile()
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(body, {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    ) as typeof fetch
+
+    await expect(
+      transcribeAudio(connectionSettings, audioPath, 'ja', 2, new AbortController().signal)
+    ).rejects.toThrow('9router returned an invalid SRT transcription.')
+  })
+
   it('normalizes SRT cues returned by 9router', async () => {
     await createAudioFile()
     globalThis.fetch = vi.fn(async () =>
