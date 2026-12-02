@@ -49,9 +49,11 @@ describe('BatchVideoManager', () => {
 
   it('processesEligibleVideosSequentiallyInFolderOrder', async () => {
     const starts: string[] = []
+    const durations: number[] = []
     const harnessRef: { current?: ReturnType<typeof queueHarness> } = {}
-    const harness = queueHarness((_input, jobId) => {
+    const harness = queueHarness((input, jobId) => {
       starts.push(jobId)
+      durations.push(input.durationSeconds)
       setTimeout(
         () => harnessRef.current?.manager.handleVideoJobEvent({ jobId, phase: 'completed' }),
         0
@@ -61,6 +63,7 @@ describe('BatchVideoManager', () => {
     await harness.manager.start('batch', harness.items, harness.readiness)
     await harness.manager.whenIdle('batch')
     expect(starts).toEqual(['job-1', 'job-2'])
+    expect(durations).toEqual([2, 2])
     expect(harness.events.at(-1)).toMatchObject({ completedCount: 2, remainingCount: 0 })
   })
 
