@@ -13,6 +13,8 @@ const connectionSettings: ConnectionSettings = {
   ninerouterApiKey: 'test-key',
   ninerouterSttModel: 'stt-model'
 }
+const expectedTranscriptionPrompt =
+  'Transcribe verbatim in the selected language. Put each segment on its own line as MM:SS <text>, using the segment start time. Keep chronological order. Do not translate, summarize, or add headings, numbering, markdown, or commentary.'
 let audioDirectory: string
 let audioPath: string
 let originalWorkingDirectory: string
@@ -68,11 +70,12 @@ describe('transcribeAudio', () => {
     expect(new Headers(request.headers).has('content-type')).toBe(false)
     expect(new Headers(request.headers).get('accept')).toBe('application/json')
     expect((request.body as FormData).get('response_format')).toBe('srt')
+    expect((request.body as FormData).get('prompt')).toBe(expectedTranscriptionPrompt)
     expect((request.body as FormData).get('diarize')).toBeNull()
     expect((request.body as FormData).get('timestamps_granularity')).toBeNull()
   })
 
-  it('enables timestamps and diarization for ElevenLabs Scribe SRT output', async () => {
+  it('sends the transcription prompt without Scribe-specific fields', async () => {
     await createAudioFile()
     const fetchMock = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
       void _url
@@ -91,8 +94,9 @@ describe('transcribeAudio', () => {
 
     const form = fetchMock.mock.calls[0][1]?.body as FormData
     expect(form.get('response_format')).toBe('srt')
-    expect(form.get('diarize')).toBe('true')
-    expect(form.get('timestamps_granularity')).toBe('word')
+    expect(form.get('diarize')).toBeNull()
+    expect(form.get('timestamps_granularity')).toBeNull()
+    expect(form.get('prompt')).toBe(expectedTranscriptionPrompt)
   })
 
   it('includes the selected source language', async () => {

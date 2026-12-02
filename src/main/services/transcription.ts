@@ -6,6 +6,8 @@ import { parseSrt, parseTimestampedTranscript, serializeSrt } from '../media/sub
 
 const maxResponseBytes = 25 * 1024 * 1024
 const requestTimeoutMs = 15 * 60 * 1000
+const transcriptionPrompt =
+  'Transcribe verbatim in the selected language. Put each segment on its own line as MM:SS <text>, using the segment start time. Keep chronological order. Do not translate, summarize, or add headings, numbering, markdown, or commentary.'
 
 function isJsonContentType(contentType: string): boolean {
   return /^application\/(?:[a-z0-9!#$&^_.+-]+\+)?json$/i.test(contentType)
@@ -86,11 +88,7 @@ export async function transcribeAudio(
   form.set('file', audio, 'audio.mp3')
   form.set('language', sourceLanguage)
   form.set('response_format', 'srt')
-  if (/scribe[_-]v\d+$/i.test(model)) {
-    // 9Router's Scribe adapter requires both to render timed subtitles.
-    form.set('diarize', 'true')
-    form.set('timestamps_granularity', 'word')
-  }
+  form.set('prompt', transcriptionPrompt)
 
   const response = await fetch(new URL(`${baseUrl}/audio/transcriptions`), {
     method: 'POST',
