@@ -28,6 +28,7 @@ declare global {
       selectVideo: () => Promise<VideoSessionSummary | null>
       selectDroppedVideo: (file: File) => Promise<VideoSessionSummary>
       chooseVideoFolder: () => Promise<BatchInspection | null>
+      inspectDroppedVideoFolder: (file: File) => Promise<BatchInspection>
       chooseBatchOutputDirectory: (
         batchId: string
       ) => Promise<{ outputDirectoryId: string; outputDirectoryName: string } | null>

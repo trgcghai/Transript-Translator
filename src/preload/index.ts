@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld('api', {
   },
   chooseVideoFolder: (): Promise<BatchInspection | null> =>
     ipcRenderer.invoke('video:choose-folder'),
+  inspectDroppedVideoFolder: (file: File): Promise<BatchInspection> => {
+    const folderPath = webUtils.getPathForFile(file)
+    if (!folderPath) throw new Error('Could not access the dropped folder path.')
+    return ipcRenderer.invoke('video:inspect-dropped-folder', folderPath)
+  },
   chooseBatchOutputDirectory: (batchId: string) =>
     ipcRenderer.invoke('video:batch-output', batchId),
   reviewVideoBatch: (input: BatchVideoReviewRequest) =>

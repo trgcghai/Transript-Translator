@@ -12,9 +12,11 @@ import { openFfmpegDownloadPage } from './media/ffmpeg-download'
 import { probeVideo } from './media/probe'
 import { buildDefaultOutputName, VideoJobManager } from './jobs/video-job-manager'
 import { KnowledgeIngestionManager } from './jobs/knowledge-ingestion-manager'
-import { inspectVideoFolder, supportedVideoExtensions } from './jobs/batch-video-manager'
+import { supportedVideoExtensions } from './jobs/batch-video-manager'
 import { BatchVideoManager } from './jobs/batch-video-manager'
 import { calculateBatchReadiness } from './jobs/batch-video-selection'
+import { createBatchFolderRegistration } from './jobs/batch-folder-registration'
+import type { StoredVideo } from './jobs/batch-folder-registration'
 import { KnowledgeLibraryCoordinator } from './knowledge/knowledge-library-coordinator'
 import { KnowledgeStore } from './knowledge/knowledge-store'
 import { createKnowledgeRetriever } from './knowledge/knowledge-retriever'
@@ -41,12 +43,6 @@ import type { KnowledgeJobEvent } from '../shared/knowledge-types'
 import { connectionSettingNames, emptyConnectionSettings } from '../shared/connection-types'
 import type { ConnectionService, ConnectionSettings } from '../shared/connection-types'
 import icon from '../../resources/icon.png?asset'
-
-interface StoredVideo {
-  path: string
-  displayName: string
-  inspection: VideoInspection
-}
 
 interface StoredOutput {
   sessionId: string
@@ -88,6 +84,20 @@ const reviewedBatches = new Map<
 
 function authorize(event: Electron.IpcMainInvokeEvent): void {
   assertMainFrame(event.senderFrame, mainWindow?.webContents.mainFrame)
+}
+
+async function registerBatchFolder(folderPath: unknown): Promise<BatchInspection> {
+  const registration = await createBatchFolderRegistration(folderPath, probeVideo)
+  const { inspection, outputDirectory } = registration
+  batchVideos.set(inspection.batchId, registration.videos)
+  batchInspections.set(inspection.batchId, inspection)
+  batchSourceFolders.set(inspection.batchId, registration.sourceFolder)
+  batchOutputDirectories.set(outputDirectory.outputDirectoryId, {
+    batchId: outputDirectory.batchId,
+    path: outputDirectory.path,
+    name: outputDirectory.name
+  })
+  return inspection
 }
 
 function pathsMatch(left: string, right: string): boolean {
@@ -271,50 +281,14 @@ ipcMain.handle('video:choose-folder', async (event): Promise<BatchInspection | n
   })
   if (selection.canceled || !selection.filePaths[0]) return null
 
-  let batch: BatchInspection
-  try {
-    batch = await inspectVideoFolder(selection.filePaths[0], probeVideo)
-  } catch {
-    throw new Error('Could not read the selected folder.')
-  }
-  batchVideos.set(
-    batch.batchId,
-    new Map(
-      batch.entries.flatMap((entry) =>
-        entry.inspection
-          ? [
-              [
-                entry.entryId,
-                {
-                  path: join(selection.filePaths[0], entry.displayName),
-                  displayName: entry.displayName,
-                  inspection: entry.inspection
-                }
-              ] as const
-            ]
-          : []
-      )
-    )
-  )
-  const sourceFolder = resolve(selection.filePaths[0])
-  const outputDirectoryId = randomUUID()
-  const outputDirectoryPath = join(sourceFolder, 'result')
-  const defaultOutput = {
-    outputDirectoryId,
-    outputDirectoryName: basename(outputDirectoryPath)
-  }
-  const batchWithDefaultOutput: BatchInspection = {
-    ...batch,
-    defaultOutput
-  }
-  batchOutputDirectories.set(outputDirectoryId, {
-    batchId: batch.batchId,
-    path: outputDirectoryPath,
-    name: defaultOutput.outputDirectoryName
-  })
-  batchInspections.set(batch.batchId, batchWithDefaultOutput)
-  batchSourceFolders.set(batch.batchId, sourceFolder)
-  return batchWithDefaultOutput
+  return registerBatchFolder(selection.filePaths[0])
+})
+
+ipcMain.handle('video:inspect-dropped-folder', async (event, folderPath: unknown) => {
+  authorize(event)
+  const tools = await checkMediaTools()
+  if (!tools.ffmpeg || !tools.ffprobe) throw new Error(tools.message)
+  return registerBatchFolder(folderPath)
 })
 
 ipcMain.handle('video:batch-output', async (event, batchId: unknown) => {
