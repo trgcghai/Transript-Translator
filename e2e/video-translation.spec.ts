@@ -231,6 +231,56 @@ test('translates an embedded subtitle and writes it to a new video', async () =>
   }
 })
 
+test('shows the processing result dialog responsively and keeps folder errors visible', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-result-dialog-'))
+  let app: ElectronApplication | undefined
+  let mock: Mock9router | undefined
+  try {
+    const fixture = await createSubtitleVideoFixture(root)
+    mock = await startMock9router()
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: fixture.inputPath,
+      outputPath: fixture.outputPath
+    })
+    const page = await app.firstWindow()
+    await configureMockRouter(page, mock)
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.getByRole('button', { name: 'Choose video' }).click()
+    await expect(page.getByLabel('Subtitle track')).toBeVisible()
+    await page.getByRole('combobox', { name: 'Target language' }).click()
+    await page.getByRole('option', { name: 'Vietnamese' }).click()
+    await page.getByRole('button', { name: 'Translate video' }).click()
+    await expect(page.getByRole('status')).toContainText('Completed: input.vietnamese.mkv', {
+      timeout: 60_000
+    })
+
+    const resultDialog = page.getByRole('alertdialog')
+    await expect(resultDialog.getByText('Completed', { exact: true })).toBeVisible()
+    await page.setViewportSize({ width: 420, height: 720 })
+    await expect(resultDialog).toBeVisible()
+    await expect(resultDialog.getByRole('button', { name: 'Open output folder' })).toBeVisible()
+    await expect(resultDialog.getByRole('button', { name: 'Close' })).toBeVisible()
+
+    await app.evaluate(({ shell }) => {
+      shell.openPath = async () => 'Simulated folder-open failure'
+    })
+    await resultDialog.getByRole('button', { name: 'Open output folder' }).click()
+    await expect(resultDialog.getByRole('alert')).toContainText('Could not open the output folder.')
+    await expect(resultDialog).toBeVisible()
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      try {
+        await mock?.close()
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  }
+})
+
 test('drops one video to inspect it while keeping the browse action', async () => {
   const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-drop-'))
   let app: ElectronApplication | undefined

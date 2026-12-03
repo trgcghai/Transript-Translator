@@ -50,5 +50,37 @@ describe('ProcessingResultDialog', () => {
     expect(markup).toContain('broken.mkv')
     expect(markup).toContain('Translation failed.')
     expect(markup).not.toContain('Open output folder')
+    expect(markup).toContain('Failed')
+  })
+
+  it('identifies a mixed outcome as partial success and counts failures', () => {
+    const markup = renderToStaticMarkup(
+      createElement(ProcessingResultDialog, {
+        open: true,
+        title: 'Batch processing finished',
+        successMessage: '1 video completed successfully.',
+        failures: [{ label: 'broken.mkv', message: 'Translation failed.' }],
+        onClose: () => {}
+      })
+    )
+
+    expect(markup).toContain('Partial success')
+    expect(markup).toContain('1 error')
+    expect(markup).toContain('broken.mkv')
+    expect(markup).toContain('1 video completed successfully.')
+  })
+
+  it('identifies a result without successes or failures as informational', () => {
+    const markup = renderToStaticMarkup(
+      createElement(ProcessingResultDialog, {
+        open: true,
+        title: 'Video processing cancelled',
+        description: 'The video processing job was cancelled.',
+        onClose: () => {}
+      })
+    )
+
+    expect(markup).toContain('Processing finished')
+    expect(markup).toContain('The video processing job was cancelled.')
   })
 })
