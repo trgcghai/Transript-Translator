@@ -83,13 +83,10 @@ export function ConnectionsTab(): React.JSX.Element {
   } = useConnections()
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-6">
+    <div className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Connections</h1>
-          <p className="text-sm text-muted-foreground">
-            Settings are encrypted in app data and are not imported from .env.
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button
@@ -116,7 +113,7 @@ export function ConnectionsTab(): React.JSX.Element {
         </p>
       )}
 
-      <div className="grid min-w-0 gap-5 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-5">
         {connectionGroups.map((group) => (
           <ServiceConnectionCard
             key={group.service}

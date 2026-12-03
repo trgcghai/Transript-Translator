@@ -67,18 +67,10 @@ export function SingleVideoPanel({
 
   return (
     <section
-      className="mx-auto grid w-full max-w-5xl min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
+      className="mx-auto grid w-full min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
       aria-labelledby="video-heading"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 id="video-heading" className="text-lg font-semibold">
-            Translate one video
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Choose a video with subtitles or an audio track to transcribe.
-          </p>
-        </div>
         {video && (
           <Button
             type="button"

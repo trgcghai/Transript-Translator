@@ -56,14 +56,6 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
       aria-labelledby="batch-heading"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 id="batch-heading" className="text-lg font-semibold">
-            Process a folder
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Review videos in one folder, configure each source, then process them in order.
-          </p>
-        </div>
         {batch && (
           <Button
             type="button"

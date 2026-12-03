@@ -52,11 +52,8 @@ export function KnowledgeTab({ model }: { model: KnowledgeLibraryModel }): React
     <div className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-6">
       <div className="grid gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Knowledge library</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage reference material used to guide translations.
-        </p>
       </div>
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-6">
         <Card className="min-w-0">
           <CardHeader>
             <CardTitle>Add references</CardTitle>

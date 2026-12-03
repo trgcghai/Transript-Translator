@@ -2,6 +2,7 @@ import type { ConnectionSettings } from '../../../../shared/connection-types'
 import { Button } from '@renderer/components/ui/button'
 import { Field, FieldLabel } from '@renderer/components/ui/field'
 import { Input } from '@renderer/components/ui/input'
+import { Eye, EyeOff } from 'lucide-react'
 
 export interface SettingDefinition {
   key: keyof ConnectionSettings
@@ -46,13 +47,13 @@ export function ConnectionSettingField({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            size="icon"
             aria-label={`${revealed ? 'Hide' : 'Show'} ${definition.label}`}
             aria-pressed={revealed}
             disabled={disabled}
             onClick={onToggleReveal}
           >
-            {revealed ? 'Hide' : 'Show'}
+            {revealed ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </Button>
         )}
       </div>

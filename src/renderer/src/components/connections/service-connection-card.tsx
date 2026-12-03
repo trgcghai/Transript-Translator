@@ -25,15 +25,21 @@ const connectionStateLabels = {
 } as const
 
 function ConnectionStatusBadge({ status }: { status: ConnectionStatus }): React.JSX.Element {
-  const variant =
-    status.state === 'connected'
-      ? 'secondary'
-      : status.state === 'not-checked' || status.state === 'checking'
-        ? 'outline'
-        : 'destructive'
+  const variant = {
+    'not-checked': 'secondary',
+    error: 'destructive'
+  }
+
+  const classes = {
+    connected: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+    checking: 'bg-primary text-black dark:bg-primary-900 dark:text-primary-300'
+  }
 
   return (
-    <Badge className="w-full justify-center" variant={variant}>
+    <Badge
+      className={cn('w-fit justify-center', classes[status.state])}
+      variant={variant[status.state]}
+    >
       {connectionStateLabels[status.state]}
     </Badge>
   )
@@ -57,11 +63,8 @@ export function ServiceConnectionCard({
   onToggleReveal: (key: keyof ConnectionSettings) => void
 }): React.JSX.Element {
   return (
-    <Card
-      className={cn('min-w-0', service === 'ninerouter' && 'lg:col-span-2')}
-      aria-labelledby={`${service}-heading`}
-    >
-      <CardHeader className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-3">
+    <Card className="min-w-0" aria-labelledby={`${service}-heading`}>
+      <CardHeader className="flex justify-between items-center gap-3">
         <CardTitle id={`${service}-heading`} className="min-w-0 wrap-break-word">
           {name}
         </CardTitle>
