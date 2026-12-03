@@ -66,11 +66,11 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
       className="grid min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
       aria-labelledby="batch-heading"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-end">
         {batch && (
           <Button
             type="button"
-            variant="outline"
+            variant="default"
             onClick={() => void chooseVideoFolder()}
             disabled={batchBusy}
           >

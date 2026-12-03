@@ -1,5 +1,4 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@renderer/components/ui/tabs'
-import { Badge } from '@renderer/components/ui/badge'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import { ConnectionsTab } from '@renderer/components/connections-tab'
 import { KnowledgeTab } from '@renderer/components/knowledge/knowledge-tab'
@@ -7,6 +6,7 @@ import { useKnowledgeLibrary } from '@renderer/hooks/use-knowledge-library'
 import { useSingleVideoWorkflow } from '@renderer/hooks/use-single-video-workflow'
 import { useBatchVideoWorkflow } from '@renderer/hooks/use-batch-video-workflow'
 import { TranslateTab } from '@renderer/components/translation/translate-tab'
+import { Dot } from 'lucide-react'
 
 function App(): React.JSX.Element {
   const singleVideo = useSingleVideoWorkflow()
@@ -23,10 +23,12 @@ function App(): React.JSX.Element {
         <TabsList className="h-10 w-fit max-w-full gap-1 p-1">
           <TabsTrigger
             value="translate"
-            className="min-w-0 px-3 py-2 data-[state=active]:bg-background data-[state=active]:text-foreground"
+            className="relative min-w-0 px-3 py-2 data-[state=active]:bg-background data-[state=active]:text-foreground"
           >
             Translate
-            {translateActive && <Badge variant="secondary">Active</Badge>}
+            {translateActive && (
+              <Dot className="size-12 animate-pulse text-green-500 absolute -right-6 -top-6" />
+            )}
           </TabsTrigger>
           <TabsTrigger
             value="knowledge"

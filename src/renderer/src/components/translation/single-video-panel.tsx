@@ -70,11 +70,11 @@ export function SingleVideoPanel({
       className="mx-auto grid w-full min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
       aria-labelledby="video-heading"
     >
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-end">
         {video && (
           <Button
             type="button"
-            variant="outline"
+            variant="default"
             onClick={() => void selectVideo()}
             disabled={busy || batchQueueActive}
           >
