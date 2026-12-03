@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultTargetLanguage, sourceLanguageOptions } from '../../../shared/video-types'
 import type {
   VideoJobEvent,
@@ -16,6 +16,7 @@ export function useSingleVideoWorkflow() {
   const [output, setOutput] = useState<{ outputId: string; outputName: string } | null>(null)
   const [job, setJob] = useState<VideoJobEvent | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
+  const [terminalResult, setTerminalResult] = useState<VideoJobEvent | null>(null)
   const [workflowError, setWorkflowError] = useState('')
   const [busy, setBusy] = useState(false)
   const jobIdRef = useRef<string | null>(null)
@@ -31,23 +32,35 @@ export function useSingleVideoWorkflow() {
     setOutput(null)
     setJob(null)
     setJobId(null)
+    setTerminalResult(null)
     jobIdRef.current = null
   }
+
+  const finishJob = useCallback((event: VideoJobEvent) => {
+    setTerminalResult(event)
+    setVideo(null)
+    setSelectedStream(null)
+    setSelectedAudioStream(null)
+    setOutput(null)
+    setJob(null)
+    setJobId(null)
+    setWorkflowError('')
+    setBusy(false)
+    jobIdRef.current = null
+  }, [])
 
   useEffect(
     () =>
       window.api.onVideoJobEvent((event) => {
         lastEvents.current.set(event.jobId, event)
         if (event.jobId !== jobIdRef.current) return
-        setJob(event)
         if (['completed', 'failed', 'cancelled'].includes(event.phase)) {
-          setBusy(false)
-          if (event.phase === 'failed' || event.phase === 'cancelled') {
-            setWorkflowError(event.message ?? 'Processing failed.')
-          }
+          finishJob(event)
+          return
         }
+        setJob(event)
       }),
-    []
+    [finishJob]
   )
 
   async function selectVideo(): Promise<void> {
@@ -105,14 +118,19 @@ export function useSingleVideoWorkflow() {
         return
       }
       jobIdRef.current = started.jobId
-      setJobId(started.jobId)
-      setJob(
-        lastEvents.current.get(started.jobId) ?? {
-          jobId: started.jobId,
-          phase: sourceMode === 'audio' ? 'extracting-audio' : 'extracting',
-          percent: 0
-        }
-      )
+      const initialEvent = lastEvents.current.get(started.jobId)
+      if (initialEvent && ['completed', 'failed', 'cancelled'].includes(initialEvent.phase)) {
+        finishJob(initialEvent)
+      } else {
+        setJobId(started.jobId)
+        setJob(
+          initialEvent ?? {
+            jobId: started.jobId,
+            phase: sourceMode === 'audio' ? 'extracting-audio' : 'extracting',
+            percent: 0
+          }
+        )
+      }
     } catch (error) {
       setBusy(false)
       setWorkflowError(getErrorMessage(error, 'Could not start translation.'))
@@ -144,6 +162,10 @@ export function useSingleVideoWorkflow() {
     void window.api.openOutput(id)
   }
 
+  function clearTerminalResult(): void {
+    setTerminalResult(null)
+  }
+
   return {
     video,
     selectedStream,
@@ -154,6 +176,7 @@ export function useSingleVideoWorkflow() {
     output,
     job,
     jobId,
+    terminalResult,
     workflowError,
     setWorkflowError,
     busy,
@@ -166,7 +189,8 @@ export function useSingleVideoWorkflow() {
     changeSourceLanguage,
     changeTargetLanguage,
     cancelTranslation,
-    revealOutput
+    revealOutput,
+    clearTerminalResult
   }
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sourceLanguageOptions } from '../../../shared/video-types'
 import type {
   BatchJobEvent,
@@ -9,6 +9,8 @@ import type {
 } from '../../../shared/video-types'
 import { getErrorMessage } from '@renderer/lib/errors'
 import { createDefaultBatchSelection } from '@renderer/lib/video-workflow-defaults'
+import { summarizeBatchResult } from '@renderer/lib/video-workflow-results'
+import type { BatchVideoResultSummary } from '@renderer/lib/video-workflow-results'
 
 export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void) {
   const [batch, setBatch] = useState<BatchInspection | null>(null)
@@ -20,12 +22,31 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchQueueActive, setBatchQueueActive] = useState(false)
   const [batchQueueEvents, setBatchQueueEvents] = useState<BatchJobEvent[]>([])
+  const [batchResult, setBatchResult] = useState<BatchVideoResultSummary | null>(null)
+  const batchEventsRef = useRef<BatchJobEvent[]>([])
+  const batchDisplayNamesRef = useRef(new Map<string, string>())
 
   useEffect(
     () =>
       window.api.onBatchJobEvent((event) => {
-        setBatchQueueEvents((current) => [...current, event])
-        if (event.remainingCount === 0 || event.notStartedCount > 0) setBatchQueueActive(false)
+        const events = [...batchEventsRef.current, event]
+        batchEventsRef.current = events
+        if (event.remainingCount === 0 || event.notStartedCount > 0) {
+          setBatchResult(summarizeBatchResult(events, batchDisplayNamesRef.current))
+          setBatchQueueActive(false)
+          setBatchBusy(false)
+          setBatch(null)
+          setBatchOutput(null)
+          setBatchSelections([])
+          setExcludedEntryIds([])
+          setBatchReadiness(null)
+          setOverwriteApproved([])
+          batchEventsRef.current = []
+          batchDisplayNamesRef.current.clear()
+          setBatchQueueEvents([])
+          return
+        }
+        setBatchQueueEvents(events)
       }),
     []
   )
@@ -36,9 +57,14 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
       const selected = await window.api.chooseVideoFolder()
       if (!selected) return
       if (!selected.defaultOutput) throw new Error('Default batch output was not registered.')
+      batchEventsRef.current = []
+      batchDisplayNamesRef.current = new Map(
+        selected.entries.map((entry) => [entry.entryId, entry.displayName])
+      )
       setBatch(selected)
       setBatchOutput(selected.defaultOutput)
       setBatchReadiness(null)
+      setBatchResult(null)
       setExcludedEntryIds([])
       setBatchQueueActive(false)
       setBatchQueueEvents([])
@@ -89,9 +115,11 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
   async function startVideoBatch(): Promise<void> {
     if (!batch || !batchReadiness?.entries.some((entry) => entry.eligible)) return
     onWorkflowError('')
+    batchEventsRef.current = []
     setBatchQueueEvents([])
     setBatchReadiness(null)
     setOverwriteApproved([])
+    setBatchResult(null)
     setBatchQueueActive(true)
     try {
       await window.api.startVideoBatch(batch.batchId)
@@ -135,6 +163,8 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
   }
 
   function stopSetup(): void {
+    batchEventsRef.current = []
+    batchDisplayNamesRef.current.clear()
     setBatch(null)
     setBatchOutput(null)
     setBatchReadiness(null)
@@ -142,6 +172,11 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     setExcludedEntryIds([])
     setOverwriteApproved([])
     setBatchQueueEvents([])
+    setBatchResult(null)
+  }
+
+  function clearBatchResult(): void {
+    setBatchResult(null)
   }
 
   return {
@@ -154,6 +189,7 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     batchBusy,
     batchQueueActive,
     batchQueueEvents,
+    batchResult,
     sourceLanguageOptions,
     chooseVideoFolder,
     chooseBatchOutput,
@@ -163,7 +199,8 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     updateBatchSelection,
     toggleOverwriteApproval,
     removeBatchEntry,
-    stopSetup
+    stopSetup,
+    clearBatchResult
   }
 }
 
