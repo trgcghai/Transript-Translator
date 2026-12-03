@@ -1,4 +1,4 @@
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, X } from 'lucide-react'
 import {
   Card,
   CardContent,
@@ -26,6 +26,7 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
     batch,
     batchOutput,
     batchSelections,
+    excludedEntryIds,
     batchReadiness,
     overwriteApproved,
     batchBusy,
@@ -39,8 +40,11 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
     stopVideoBatch,
     updateBatchSelection,
     toggleOverwriteApproval,
+    removeBatchEntry,
     stopSetup
   } = model
+  const visibleEntries =
+    batch?.entries.filter((entry) => !excludedEntryIds.includes(entry.entryId)) ?? []
 
   return (
     <section
@@ -88,10 +92,15 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
       {batch && (
         <div className="grid min-w-0 gap-4">
           <p className="font-medium">
-            {batch.entries.length} supported video{batch.entries.length === 1 ? '' : 's'} found
+            {visibleEntries.length} supported video{visibleEntries.length === 1 ? '' : 's'} found
           </p>
           {batch.message && (
             <p className="wrap-break-word text-sm text-muted-foreground">{batch.message}</p>
+          )}
+          {visibleEntries.length === 0 && (
+            <p className="text-sm text-muted-foreground" role="status">
+              No videos remain in this batch. Choose another folder to continue.
+            </p>
           )}
           <Button
             type="button"
@@ -104,14 +113,26 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
               : 'Choose output folder'}
           </Button>
           <div className="divide-y overflow-hidden rounded-lg border">
-            {batch.entries.map((entry) => {
+            {visibleEntries.map((entry) => {
               const selection = batchSelections.find((item) => item.entryId === entry.entryId)
               const usesSubtitle = Boolean(
                 entry.inspection?.subtitles.some((item) => item.kind === 'text')
               )
               return (
                 <div className="grid min-w-0 gap-4 p-4 xl:grid-cols-3" key={entry.entryId}>
-                  <h3 className="wrap-break-word font-medium">{entry.displayName}</h3>
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <h3 className="wrap-break-word font-medium">{entry.displayName}</h3>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${entry.displayName} from batch`}
+                      onClick={() => removeBatchEntry(entry.entryId)}
+                      disabled={batchBusy || batchQueueActive}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </div>
                   {!entry.inspection ? (
                     <p className="wrap-break-word text-sm text-destructive xl:col-span-2">
                       {entry.issue ?? 'Inspection failed.'}
@@ -192,7 +213,7 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
             <Button
               type="button"
               onClick={() => void reviewBatch()}
-              disabled={!batchOutput || batchBusy}
+              disabled={!batchOutput || batchBusy || visibleEntries.length === 0}
             >
               {batchBusy ? 'Reviewing…' : 'Review readiness'}
             </Button>

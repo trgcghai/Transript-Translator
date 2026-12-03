@@ -8,7 +8,7 @@ import type {
   BatchInspection,
   BatchJobEvent,
   BatchReadiness,
-  BatchVideoSelection
+  BatchVideoReviewRequest
 } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeSource, KnowledgeUpload } from '../shared/knowledge-types'
 
@@ -31,12 +31,7 @@ declare global {
       chooseBatchOutputDirectory: (
         batchId: string
       ) => Promise<{ outputDirectoryId: string; outputDirectoryName: string } | null>
-      reviewVideoBatch: (input: {
-        batchId: string
-        outputDirectoryId: string
-        selections: BatchVideoSelection[]
-        overwriteApprovedEntryIds: string[]
-      }) => Promise<BatchReadiness>
+      reviewVideoBatch: (input: BatchVideoReviewRequest) => Promise<BatchReadiness>
       startVideoBatch: (batchId: string) => Promise<{ batchId: string }>
       stopVideoBatch: (batchId: string) => Promise<void>
       onBatchJobEvent: (callback: (event: BatchJobEvent) => void) => () => void

@@ -345,7 +345,9 @@ ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<Batc
     typeof request.outputDirectoryId !== 'string' ||
     !Array.isArray(request.selections) ||
     !Array.isArray(request.overwriteApprovedEntryIds) ||
-    !request.overwriteApprovedEntryIds.every((id) => typeof id === 'string')
+    !request.overwriteApprovedEntryIds.every((id) => typeof id === 'string') ||
+    !Array.isArray(request.excludedEntryIds) ||
+    !request.excludedEntryIds.every((id) => typeof id === 'string')
   ) {
     throw new Error('Invalid batch review request.')
   }
@@ -354,6 +356,13 @@ ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<Batc
   const outputDirectory = batchOutputDirectories.get(request.outputDirectoryId)
   if (!batchEntries || !batch || !outputDirectory || outputDirectory.batchId !== request.batchId) {
     throw new Error('Batch or output folder selection expired.')
+  }
+  const excludedEntryIds = request.excludedEntryIds as string[]
+  if (
+    new Set(excludedEntryIds).size !== excludedEntryIds.length ||
+    excludedEntryIds.some((entryId) => !batch.entries.some((entry) => entry.entryId === entryId))
+  ) {
+    throw new Error('Invalid batch entry exclusions.')
   }
   const selections = request.selections.map((candidate) => {
     if (
@@ -407,7 +416,8 @@ ipcMain.handle('video:batch-review', async (event, input: unknown): Promise<Batc
       serviceConfig.ninerouterSttModel
     ),
     outputEntries.filter((entry) => !entry.isFile()).map((entry) => entry.name),
-    outputDirectoryContainsSources
+    outputDirectoryContainsSources,
+    excludedEntryIds
   )
   reviewedBatches.set(request.batchId, {
     outputDirectoryId: request.outputDirectoryId,
@@ -433,27 +443,29 @@ ipcMain.handle('video:batch-start', async (event, batchId: unknown) => {
   }
   const selections = new Map(reviewed.selections.map((selection) => [selection.entryId, selection]))
   const readinessById = new Map(reviewed.readiness.entries.map((entry) => [entry.entryId, entry]))
-  const items = batch.entries.map((entry) => {
-    const video = videosInBatch.get(entry.entryId)
-    const selection = selections.get(entry.entryId)
-    const ready = readinessById.get(entry.entryId)
-    if (!video || !selection || !ready?.eligible || !ready.outputName) {
-      return { entryId: entry.entryId, displayName: entry.displayName }
-    }
-    return {
-      entryId: entry.entryId,
-      displayName: entry.displayName,
-      video: {
-        videoPath: video.path,
-        durationSeconds: video.inspection.durationSeconds,
-        source: selection.source,
-        sourceSubtitles: video.inspection.subtitles,
-        targetLanguage: selection.targetLanguage.trim(),
-        outputPath: join(directory.path, ready.outputName),
-        overwriteAllowed: reviewed.overwriteApprovedEntryIds.includes(entry.entryId)
+  const items = batch.entries
+    .filter((entry) => readinessById.has(entry.entryId))
+    .map((entry) => {
+      const video = videosInBatch.get(entry.entryId)
+      const selection = selections.get(entry.entryId)
+      const ready = readinessById.get(entry.entryId)
+      if (!video || !selection || !ready?.eligible || !ready.outputName) {
+        return { entryId: entry.entryId, displayName: entry.displayName }
       }
-    }
-  })
+      return {
+        entryId: entry.entryId,
+        displayName: entry.displayName,
+        video: {
+          videoPath: video.path,
+          durationSeconds: video.inspection.durationSeconds,
+          source: selection.source,
+          sourceSubtitles: video.inspection.subtitles,
+          targetLanguage: selection.targetLanguage.trim(),
+          outputPath: join(directory.path, ready.outputName),
+          overwriteAllowed: reviewed.overwriteApprovedEntryIds.includes(entry.entryId)
+        }
+      }
+    })
   if (!batchVideoManager) throw new Error('Batch video processing is unavailable.')
   if (processingAdmission || videoJobManager?.isRunning()) {
     throw new Error('Finish current video processing before starting another batch.')

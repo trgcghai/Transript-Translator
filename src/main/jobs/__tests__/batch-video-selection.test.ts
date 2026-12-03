@@ -119,6 +119,25 @@ describe('calculateBatchReadiness', () => {
     })
   })
 
+  it('excludes removed entries but still protects their source filenames', () => {
+    const result = calculateBatchReadiness(
+      batch(entry('a', 'clip.mp4'), entry('b', 'clip.vietnamese.mkv')),
+      [subtitleSelection('a')],
+      [],
+      [],
+      true,
+      [],
+      true,
+      ['b']
+    )
+
+    expect(result.entries.map((item) => item.entryId)).toEqual(['a'])
+    expect(result.entries[0]).toMatchObject({
+      eligible: false,
+      reason: expect.stringMatching(/source video/i)
+    })
+  })
+
   it('rejectsSelectionsFromAnotherBatch', () => {
     expect(() =>
       calculateBatchReadiness(batch(entry('a', 'a.mp4')), [subtitleSelection('other')], [], [])

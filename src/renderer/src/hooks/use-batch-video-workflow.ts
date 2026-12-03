@@ -5,15 +5,16 @@ import type {
   BatchInspection,
   BatchOutputPlan,
   BatchReadiness,
-  BatchVideoSelection,
-  VideoSourceSelection
+  BatchVideoSelection
 } from '../../../shared/video-types'
 import { getErrorMessage } from '@renderer/lib/errors'
+import { createDefaultBatchSelection } from '@renderer/lib/video-workflow-defaults'
 
 export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void) {
   const [batch, setBatch] = useState<BatchInspection | null>(null)
   const [batchOutput, setBatchOutput] = useState<BatchOutputPlan | null>(null)
   const [batchSelections, setBatchSelections] = useState<BatchVideoSelection[]>([])
+  const [excludedEntryIds, setExcludedEntryIds] = useState<string[]>([])
   const [batchReadiness, setBatchReadiness] = useState<BatchReadiness | null>(null)
   const [overwriteApproved, setOverwriteApproved] = useState<string[]>([])
   const [batchBusy, setBatchBusy] = useState(false)
@@ -38,29 +39,14 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
       setBatch(selected)
       setBatchOutput(selected.defaultOutput)
       setBatchReadiness(null)
+      setExcludedEntryIds([])
       setBatchQueueActive(false)
       setBatchQueueEvents([])
       setOverwriteApproved([])
       setBatchSelections(
         selected.entries.flatMap((entry) => {
-          if (!entry.inspection) return []
-          const subtitle = entry.inspection.subtitles.find((stream) => stream.kind === 'text')
-          const audio =
-            entry.inspection.audio.find((stream) => stream.isDefault) ?? entry.inspection.audio[0]
-          const source: VideoSourceSelection | null = subtitle
-            ? { kind: 'subtitle', streamIndex: subtitle.index }
-            : audio
-              ? { kind: 'audio', streamIndex: audio.index, sourceLanguage: 'en' }
-              : null
-          if (!source) return []
-          return [
-            {
-              entryId: entry.entryId,
-              source,
-              sourceSubtitleCodecs: entry.inspection.subtitles.map((stream) => stream.codec),
-              targetLanguage: ''
-            }
-          ]
+          const selection = createDefaultBatchSelection(entry)
+          return selection ? [selection] : []
         })
       )
     } catch (error) {
@@ -89,7 +75,8 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
           batchId: batch.batchId,
           outputDirectoryId: batchOutput.outputDirectoryId,
           selections: batchSelections,
-          overwriteApprovedEntryIds: overwriteApproved
+          overwriteApprovedEntryIds: overwriteApproved,
+          excludedEntryIds
         })
       )
     } catch (error) {
@@ -140,16 +127,28 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     setBatchReadiness(null)
   }
 
+  function removeBatchEntry(entryId: string): void {
+    setExcludedEntryIds((current) => (current.includes(entryId) ? current : [...current, entryId]))
+    setBatchSelections((current) => current.filter((selection) => selection.entryId !== entryId))
+    setOverwriteApproved((current) => current.filter((id) => id !== entryId))
+    setBatchReadiness(null)
+  }
+
   function stopSetup(): void {
     setBatch(null)
     setBatchOutput(null)
     setBatchReadiness(null)
+    setBatchSelections([])
+    setExcludedEntryIds([])
+    setOverwriteApproved([])
+    setBatchQueueEvents([])
   }
 
   return {
     batch,
     batchOutput,
     batchSelections,
+    excludedEntryIds,
     batchReadiness,
     overwriteApproved,
     batchBusy,
@@ -163,6 +162,7 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     stopVideoBatch,
     updateBatchSelection,
     toggleOverwriteApproval,
+    removeBatchEntry,
     stopSetup
   }
 }

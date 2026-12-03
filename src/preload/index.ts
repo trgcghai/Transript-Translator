@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { VideoStartRequest } from '../shared/video-types'
-import type { BatchInspection, BatchJobEvent, BatchVideoSelection } from '../shared/video-types'
+import type { BatchInspection, BatchJobEvent, BatchVideoReviewRequest } from '../shared/video-types'
 import type { KnowledgeJobEvent, KnowledgeUpload } from '../shared/knowledge-types'
 import type { ConnectionService, ConnectionSettings } from '../shared/connection-types'
 
@@ -27,12 +27,8 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('video:choose-folder'),
   chooseBatchOutputDirectory: (batchId: string) =>
     ipcRenderer.invoke('video:batch-output', batchId),
-  reviewVideoBatch: (input: {
-    batchId: string
-    outputDirectoryId: string
-    selections: BatchVideoSelection[]
-    overwriteApprovedEntryIds: string[]
-  }) => ipcRenderer.invoke('video:batch-review', input),
+  reviewVideoBatch: (input: BatchVideoReviewRequest) =>
+    ipcRenderer.invoke('video:batch-review', input),
   startVideoBatch: (batchId: string) => ipcRenderer.invoke('video:batch-start', batchId),
   stopVideoBatch: (batchId: string) => ipcRenderer.invoke('video:batch-stop', batchId),
   onBatchJobEvent: (callback: (event: BatchJobEvent) => void) => {

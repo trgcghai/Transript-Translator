@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { sourceLanguageOptions } from '../../../shared/video-types'
+import { defaultTargetLanguage, sourceLanguageOptions } from '../../../shared/video-types'
 import type {
   VideoJobEvent,
   VideoSessionSummary,
@@ -12,7 +12,7 @@ export function useSingleVideoWorkflow() {
   const [selectedStream, setSelectedStream] = useState<number | null>(null)
   const [selectedAudioStream, setSelectedAudioStream] = useState<number | null>(null)
   const [sourceLanguage, setSourceLanguage] = useState('en')
-  const [targetLanguage, setTargetLanguage] = useState('')
+  const [targetLanguage, setTargetLanguage] = useState(defaultTargetLanguage)
   const [output, setOutput] = useState<{ outputId: string; outputName: string } | null>(null)
   const [job, setJob] = useState<VideoJobEvent | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
@@ -23,6 +23,7 @@ export function useSingleVideoWorkflow() {
 
   function setSelectedVideo(selection: VideoSessionSummary): void {
     setVideo(selection)
+    setTargetLanguage(defaultTargetLanguage)
     setSelectedStream(selection.subtitles.find((stream) => stream.kind === 'text')?.index ?? null)
     setSelectedAudioStream(
       selection.audio.find((stream) => stream.isDefault)?.index ?? selection.audio[0]?.index ?? null

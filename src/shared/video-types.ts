@@ -51,6 +51,14 @@ export interface BatchVideoSelection {
   targetLanguage: string
 }
 
+export interface BatchVideoReviewRequest {
+  batchId: string
+  outputDirectoryId: string
+  selections: BatchVideoSelection[]
+  overwriteApprovedEntryIds: string[]
+  excludedEntryIds: string[]
+}
+
 export interface BatchOutputPlan {
   outputDirectoryId: string
   outputDirectoryName: string
@@ -75,6 +83,8 @@ export interface BatchReadiness {
 export type VideoSourceSelection =
   | { kind: 'subtitle'; streamIndex: number }
   | { kind: 'audio'; streamIndex: number; sourceLanguage: string }
+
+export const defaultTargetLanguage = 'Vietnamese'
 
 export interface VideoStartRequest {
   sessionId: string
