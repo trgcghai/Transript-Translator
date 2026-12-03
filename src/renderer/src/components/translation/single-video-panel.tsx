@@ -15,6 +15,7 @@ import {
 import { FieldGroup } from '@renderer/components/ui/field'
 import { Progress } from '@renderer/components/ui/progress'
 import { SelectField } from '@renderer/components/translation/workflow-fields'
+import { ProcessingResultDialog } from '@renderer/components/translation/processing-result-dialog'
 import type { SingleVideoWorkflowModel } from '@renderer/hooks/use-single-video-workflow'
 
 export function SingleVideoPanel({
@@ -46,7 +47,9 @@ export function SingleVideoPanel({
     changeSourceLanguage,
     changeTargetLanguage,
     cancelTranslation,
-    revealOutput
+    openOutputFolder,
+    terminalResult,
+    clearTerminalResult
   } = model
   const [dropActive, setDropActive] = useState(false)
 
@@ -284,15 +287,46 @@ export function SingleVideoPanel({
           </CardContent>
         </Card>
       )}
-      {job?.phase === 'completed' && (
-        <Button type="button" variant="outline" onClick={() => revealOutput(job.jobId)}>
-          Reveal output
-        </Button>
-      )}
       {workflowError && (
         <p className="text-destructive" role="alert">
           {workflowError}
         </p>
+      )}
+      {terminalResult && (
+        <ProcessingResultDialog
+          open
+          title={
+            terminalResult.phase === 'completed'
+              ? 'Video processing complete'
+              : terminalResult.phase === 'failed'
+                ? 'Video processing failed'
+                : 'Video processing cancelled'
+          }
+          description={
+            terminalResult.phase === 'cancelled' ? 'The video processing job was cancelled.' : ''
+          }
+          successMessage={
+            terminalResult.phase === 'completed'
+              ? `Completed: ${terminalResult.outputName ?? 'Output video'}`
+              : undefined
+          }
+          failures={
+            terminalResult.phase === 'failed'
+              ? [
+                  {
+                    label: 'Processing error',
+                    message: terminalResult.message ?? 'Processing failed.'
+                  }
+                ]
+              : []
+          }
+          onOpenOutputFolder={
+            terminalResult.phase === 'completed'
+              ? () => openOutputFolder(terminalResult.jobId)
+              : undefined
+          }
+          onClose={clearTerminalResult}
+        />
       )}
     </section>
   )

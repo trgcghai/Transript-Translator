@@ -41,7 +41,8 @@ declare global {
       ) => Promise<{ outputId: string; outputName: string } | null>
       startTranslation: (input: VideoStartRequest) => Promise<{ jobId: string } | null>
       cancelTranslation: (jobId: string) => Promise<void>
-      openOutput: (jobId: string) => Promise<void>
+      openOutputFolder: (jobId: string) => Promise<void>
+      openBatchOutputFolder: (batchId: string) => Promise<void>
       onVideoJobEvent: (callback: (event: VideoJobEvent) => void) => () => void
       ingestKnowledgeFiles: (files: KnowledgeUpload[]) => Promise<{ jobId: string }>
       listKnowledgeSources: () => Promise<KnowledgeSource[]>

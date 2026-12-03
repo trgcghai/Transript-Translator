@@ -19,6 +19,7 @@ import {
 import { FieldGroup } from '@renderer/components/ui/field'
 import { Progress } from '@renderer/components/ui/progress'
 import { ConsentField, SelectField } from '@renderer/components/translation/workflow-fields'
+import { ProcessingResultDialog } from '@renderer/components/translation/processing-result-dialog'
 import type { BatchVideoWorkflowModel } from '@renderer/hooks/use-batch-video-workflow'
 
 export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): React.JSX.Element {
@@ -32,16 +33,19 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
     batchBusy,
     batchQueueActive,
     batchQueueEvents,
+    batchResult,
     sourceLanguageOptions,
     chooseVideoFolder,
     chooseBatchOutput,
     reviewBatch,
     startVideoBatch,
     stopVideoBatch,
+    openBatchOutputFolder,
     updateBatchSelection,
     toggleOverwriteApproval,
     removeBatchEntry,
-    stopSetup
+    stopSetup,
+    clearBatchResult
   } = model
   const visibleEntries =
     batch?.entries.filter((entry) => !excludedEntryIds.includes(entry.entryId)) ?? []
@@ -217,7 +221,12 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
             >
               {batchBusy ? 'Reviewing…' : 'Review readiness'}
             </Button>
-            <Button type="button" variant="outline" onClick={stopSetup}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={stopSetup}
+              disabled={batchBusy || batchQueueActive}
+            >
               Stop setup
             </Button>
           </div>
@@ -334,6 +343,28 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
             </Card>
           )}
         </div>
+      )}
+      {batchResult && (
+        <ProcessingResultDialog
+          open
+          title="Batch processing finished"
+          description={`${batchResult.completedCount} completed · ${batchResult.failedCount} failed · ${batchResult.cancelledCount} cancelled · ${batchResult.skippedCount} skipped · ${batchResult.notStartedCount} not started`}
+          successMessage={
+            batchResult.hasSuccessfulOutputs
+              ? `${batchResult.completedCount} video${batchResult.completedCount === 1 ? '' : 's'} completed successfully.`
+              : undefined
+          }
+          failures={batchResult.failures.map((failure) => ({
+            label: failure.displayName,
+            message: failure.message
+          }))}
+          onOpenOutputFolder={
+            batchResult.hasSuccessfulOutputs
+              ? () => openBatchOutputFolder(batchResult.batchId)
+              : undefined
+          }
+          onClose={clearBatchResult}
+        />
       )}
     </section>
   )

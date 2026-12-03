@@ -41,7 +41,9 @@ contextBridge.exposeInMainWorld('api', {
     ipcRenderer.invoke('video:choose-output', { sessionId, targetLanguage }),
   startTranslation: (input: VideoStartRequest) => ipcRenderer.invoke('video:start', input),
   cancelTranslation: (jobId: string) => ipcRenderer.invoke('video:cancel', jobId),
-  openOutput: (jobId: string) => ipcRenderer.invoke('video:open-output', jobId),
+  openOutputFolder: (jobId: string) => ipcRenderer.invoke('video:open-output-folder', jobId),
+  openBatchOutputFolder: (batchId: string) =>
+    ipcRenderer.invoke('video:batch-open-output-folder', batchId),
   onVideoJobEvent: (callback: (event: import('../shared/video-types').VideoJobEvent) => void) => {
     const listener = (
       _event: Electron.IpcRendererEvent,

@@ -639,11 +639,23 @@ ipcMain.handle('video:cancel', async (event, jobId: string) => {
   await videoJobManager?.cancel(jobId)
 })
 
-ipcMain.handle('video:open-output', async (event, jobId: string) => {
+ipcMain.handle('video:open-output-folder', async (event, jobId: string) => {
   authorize(event)
   const outputPath = jobOutputs.get(jobId)
   if (!outputPath) throw new Error('Completed output was not found.')
-  shell.showItemInFolder(outputPath)
+  const error = await shell.openPath(dirname(outputPath))
+  if (error) throw new Error('Could not open the output folder.')
+})
+
+ipcMain.handle('video:batch-open-output-folder', async (event, batchId: string) => {
+  authorize(event)
+  const reviewed = reviewedBatches.get(batchId)
+  const outputDirectory = reviewed && batchOutputDirectories.get(reviewed.outputDirectoryId)
+  if (!outputDirectory || outputDirectory.batchId !== batchId) {
+    throw new Error('Completed batch output folder was not found.')
+  }
+  const error = await shell.openPath(outputDirectory.path)
+  if (error) throw new Error('Could not open the batch output folder.')
 })
 
 ipcMain.handle('knowledge:ingest', async (event, input: unknown) => {

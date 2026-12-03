@@ -139,6 +139,10 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     }
   }
 
+  function openBatchOutputFolder(batchId: string): Promise<void> {
+    return window.api.openBatchOutputFolder(batchId)
+  }
+
   function updateBatchSelection(entryId: string, update: Partial<BatchVideoSelection>): void {
     setBatchSelections((current) =>
       current.map((selection) =>
@@ -196,6 +200,7 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     reviewBatch,
     startVideoBatch,
     stopVideoBatch,
+    openBatchOutputFolder,
     updateBatchSelection,
     toggleOverwriteApproval,
     removeBatchEntry,

@@ -158,8 +158,8 @@ export function useSingleVideoWorkflow() {
     void window.api.cancelTranslation(id)
   }
 
-  function revealOutput(id: string): void {
-    void window.api.openOutput(id)
+  function openOutputFolder(id: string): Promise<void> {
+    return window.api.openOutputFolder(id)
   }
 
   function clearTerminalResult(): void {
@@ -189,7 +189,7 @@ export function useSingleVideoWorkflow() {
     changeSourceLanguage,
     changeTargetLanguage,
     cancelTranslation,
-    revealOutput,
+    openOutputFolder,
     clearTerminalResult
   }
 }
