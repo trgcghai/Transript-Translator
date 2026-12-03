@@ -24,22 +24,24 @@ pnpm install
 pnpm dev
 ```
 
-Mở tab **Connections** để nhập cài đặt PostgreSQL, Qdrant và 9router. Thay đổi được lưu tự động sau khi nhập; trạng thái **Saved** xác nhận đã lưu. Các giá trị được mã hóa bằng Electron `safeStorage` trong thư mục dữ liệu ứng dụng. Cài đặt bắt đầu để trống và không nhập từ `.env`.
+Mở tab **Connections** để nhập cài đặt Qdrant và 9router. Thay đổi được lưu tự động sau khi nhập; trạng thái **Saved** xác nhận đã lưu. Các giá trị được mã hóa bằng Electron `safeStorage` trong thư mục dữ liệu ứng dụng. Cài đặt bắt đầu để trống và không nhập từ `.env`.
 
 ## Quy trình xử lý một video
 
 1. Chọn video. FFprobe đọc metadata của các track phụ đề và âm thanh.
 2. Nếu video có track phụ đề văn bản được hỗ trợ, chọn track đó. Ứng dụng gửi văn bản phụ đề tới 9router để dịch; video và âm thanh vẫn ở trên máy.
 3. Nếu không có track phụ đề văn bản được hỗ trợ, chọn track âm thanh và ngôn ngữ nói. Trước khi xử lý, xác nhận gửi âm thanh đã chọn tới 9router để nhận dạng. File MP3 tạm được xóa ngay khi yêu cầu nhận dạng kết thúc, kể cả khi lỗi hoặc bị hủy.
-4. Chọn ngôn ngữ đích và nơi lưu kết quả. Ứng dụng tạo MKV mới có phụ đề đã dịch. Với luồng nhận dạng âm thanh, kết quả có cả transcript ngôn ngữ gốc và phụ đề đã dịch dưới dạng các track có thể bật/tắt.
+4. Chọn ngôn ngữ đích (mặc định là tiếng Việt) và nơi lưu kết quả. Ứng dụng tạo MKV mới có phụ đề đã dịch. Với luồng nhận dạng âm thanh, kết quả có cả transcript ngôn ngữ gốc và phụ đề đã dịch dưới dạng các track có thể bật/tắt.
+5. Khi xử lý hoàn tất hoặc thất bại, hộp thoại kết quả hiển thị thông báo hoặc nhật ký lỗi; nếu thành công, có thể mở thư mục đầu ra. Thiết lập video được xóa sau mỗi kết quả.
 
 ## Quy trình xử lý nhiều video trong một thư mục
 
 1. Chọn thư mục. Ứng dụng chỉ quét các file video ở ngay thư mục đó, không đi vào thư mục con, rồi sắp xếp theo tên file và kiểm tra từng video bằng FFprobe. File không đọc được vẫn xuất hiện trong phần đánh giá cùng lý do.
-2. Chọn track nguồn, ngôn ngữ đích và xác nhận disclosure riêng cho từng video. Video có phụ đề văn bản được hỗ trợ sẽ dùng phụ đề; các video còn lại có thể dùng track âm thanh nếu có.
+2. Chọn track nguồn, ngôn ngữ đích (mặc định là tiếng Việt) và xác nhận disclosure riêng cho từng video. Video có phụ đề văn bản được hỗ trợ sẽ dùng phụ đề; các video còn lại có thể dùng track âm thanh nếu có.
 3. Chọn một thư mục đầu ra dùng chung. Tên đầu ra được tạo từ tên video và ngôn ngữ đích, theo dạng `ten-video.vietnamese.mkv`.
-4. Xem danh sách sẵn sàng trước khi chạy. Video thiếu cấu hình hoặc không thể xử lý sẽ bị bỏ qua. Tên đầu ra trùng nhau hoặc ghi đè file nguồn được đánh dấu không hợp lệ. Nếu đầu ra đã tồn tại, phải xác nhận thay thế riêng cho file đó. Chỉ có thể tiếp tục khi còn ít nhất một video sẵn sàng.
+4. Xem danh sách sẵn sàng trước khi chạy. Dùng **Remove** để loại video không muốn xử lý. Video thiếu cấu hình hoặc không thể xử lý sẽ bị bỏ qua. Tên đầu ra trùng nhau hoặc ghi đè file nguồn được đánh dấu không hợp lệ. Nếu đầu ra đã tồn tại, phải xác nhận thay thế riêng cho file đó. Chỉ có thể tiếp tục khi còn ít nhất một video sẵn sàng.
 5. Ứng dụng xử lý lần lượt theo thứ tự tên file. Nếu một video lỗi, video tiếp theo vẫn chạy. **Stop processing** hủy video đang chạy, chờ dọn dẹp file tạm, rồi không khởi chạy các video còn lại. File đã hoàn tất vẫn được giữ lại.
+6. Khi kết thúc, hộp thoại kết quả tóm tắt các video thành công/thất bại và hiển thị nhật ký lỗi; nếu có đầu ra thành công, có thể mở thư mục kết quả.
 
 FFmpeg và FFprobe chạy trên máy người dùng. File âm thanh và SRT trung gian chỉ nằm trong thư mục tạm của job và được xóa khi xử lý xong. Video gốc không bị sửa. Ứng dụng tạo file đầu ra staging cạnh đích; chỉ thay thế file đã tồn tại sau khi người dùng xác nhận.
 
@@ -51,13 +53,11 @@ Trước khi tải lên, ứng dụng hiển thị và yêu cầu xác nhận r�
 
 Trong mỗi nhóm tối đa 40 cue phụ đề, ứng dụng truy xuất tối đa 4 đoạn văn bản và 4 graph facts từ Qdrant, trong ngân sách 6.000 ký tự. Cue và các đoạn tham chiếu được gửi tới 9router cho bản dịch. Xác nhận riêng cho phụ đề hoặc âm thanh vẫn được yêu cầu trong luồng video. Dịch không dùng tham chiếu khi thư viện trống; lỗi Qdrant khi thư viện có dữ liệu sẽ làm job dịch thất bại thay vì âm thầm bỏ RAG.
 
-PostgreSQL không lưu dữ liệu thư viện tham chiếu. Không có object storage; Qdrant là kho bền vững duy nhất cho dữ liệu suy ra từ các file tham chiếu.
-
 ## Cấu hình kết nối
 
-Trong tab **Connections**, nhập PostgreSQL connection URL, Qdrant URL/API key/collection và 9router base URL/API key cùng các model dịch, speech-to-text và embedding. Models check path mặc định là `/v1/models`; collection Qdrant mặc định là `transcript_translator_knowledge_v1`. Dùng **Check** trên từng dịch vụ hoặc **Check all** để xác minh các giá trị hiện tại.
+Trong tab **Connections**, nhập Qdrant URL/API key/collection và 9router base URL/API key cùng các model dịch, speech-to-text và embedding. Models check path mặc định là `/v1/models`; collection Qdrant mặc định là `transcript_translator_knowledge_v1`. Dùng **Check all** để xác minh các giá trị hiện tại.
 
-Dịch phụ đề không cần cấu hình model speech-to-text; xử lý video bằng âm thanh thì cần model đó. Lập chỉ mục và RAG cần Qdrant cùng model embedding; graph extraction cần thêm model dịch. PostgreSQL chỉ được dùng để kiểm tra kết nối, không lưu dữ liệu thư viện.
+Dịch phụ đề không cần cấu hình model speech-to-text; xử lý video bằng âm thanh thì cần model đó. Lập chỉ mục và RAG cần Qdrant cùng model embedding; graph extraction cần thêm model dịch.
 
 FFmpeg và FFprobe đều phải được cài đặt và có trên `PATH`. Tab **Connections** hiển thị trạng thái của cả hai và có nút mở trang tải FFmpeg chính thức khi thiếu một trong hai. Giá trị `.env` cũ không được nhập; hãy điền lại các cài đặt trong ứng dụng.
 

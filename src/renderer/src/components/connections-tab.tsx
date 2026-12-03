@@ -10,17 +10,6 @@ import {
 
 const connectionGroups: ConnectionGroup[] = [
   {
-    service: 'postgres',
-    name: 'PostgreSQL',
-    primary: {
-      key: 'databaseUrl',
-      label: 'Connection URL',
-      placeholder: 'postgresql://user:password@host:5432/database',
-      secret: true
-    },
-    fields: []
-  },
-  {
     service: 'qdrant',
     name: 'Qdrant',
     primary: {

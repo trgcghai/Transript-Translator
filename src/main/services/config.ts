@@ -1,7 +1,6 @@
 import type { ConnectionSettings, ConnectionService } from '../../shared/connection-types'
 
 export interface ServiceConfig {
-  databaseUrl?: string
   qdrantUrl?: string
   qdrantApiKey?: string
   ninerouterBaseUrl?: string
@@ -32,11 +31,9 @@ function optionalValue(value: string): string | undefined {
 }
 
 export function normalizeConnectionSettings(settings: ConnectionSettings): ServiceConfigResult {
-  const databaseUrl = optionalValue(settings.databaseUrl)
   const qdrantUrl = optionalValue(settings.qdrantUrl)
   const ninerouterBaseUrl = optionalValue(settings.ninerouterBaseUrl)
   const config: ServiceConfig = {
-    databaseUrl,
     qdrantUrl,
     qdrantApiKey: optionalValue(settings.qdrantApiKey),
     ninerouterBaseUrl,
@@ -49,9 +46,6 @@ export function normalizeConnectionSettings(settings: ConnectionSettings): Servi
       optionalValue(settings.qdrantCollection) || 'transcript_translator_knowledge_v1'
   }
   const issues: ServiceConfigResult['issues'] = {}
-
-  if (!databaseUrl) issues.postgres = 'missing'
-  else if (!isUrl(databaseUrl, ['postgres:', 'postgresql:'])) issues.postgres = 'invalid'
 
   if (!qdrantUrl) issues.qdrant = 'missing'
   else if (!isUrl(qdrantUrl, ['http:', 'https:'])) issues.qdrant = 'invalid'

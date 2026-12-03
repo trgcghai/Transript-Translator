@@ -7,12 +7,12 @@ import { ServiceConnectionCard, type ConnectionGroup } from './service-connectio
 describe('ServiceConnectionCard', () => {
   it('does not render a per-service connection check button', () => {
     const group: ConnectionGroup = {
-      service: 'postgres',
-      name: 'PostgreSQL',
+      service: 'qdrant',
+      name: 'Qdrant',
       primary: {
-        key: 'databaseUrl',
-        label: 'Connection URL',
-        placeholder: 'postgresql://user:password@host:5432/database'
+        key: 'qdrantUrl',
+        label: 'URL',
+        placeholder: 'https://your-cluster.example'
       },
       fields: []
     }
@@ -20,7 +20,7 @@ describe('ServiceConnectionCard', () => {
     const markup = renderToStaticMarkup(
       createElement(ServiceConnectionCard, {
         group,
-        status: { service: 'postgres', state: 'not-checked', message: '' },
+        status: { service: 'qdrant', state: 'not-checked', message: '' },
         draft: emptyConnectionSettings,
         revealed: {},
         disabled: false,

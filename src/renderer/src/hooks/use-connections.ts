@@ -8,7 +8,6 @@ import { emptyConnectionSettings } from '../../../shared/connection-types'
 import { getErrorMessage } from '@renderer/lib/errors'
 
 const initialStatuses: Record<ConnectionService, ConnectionStatus> = {
-  postgres: { service: 'postgres', state: 'not-checked', message: '' },
   qdrant: { service: 'qdrant', state: 'not-checked', message: '' },
   ninerouter: { service: 'ninerouter', state: 'not-checked', message: '' }
 }
@@ -116,9 +115,8 @@ export function useConnections() {
 
   async function checkAllConnections(): Promise<void> {
     setCheckingAll(true)
-    setCheckingServices(['postgres', 'qdrant', 'ninerouter'])
+    setCheckingServices(['qdrant', 'ninerouter'])
     setStatuses({
-      postgres: { service: 'postgres', state: 'checking', message: 'Checking connection…' },
       qdrant: { service: 'qdrant', state: 'checking', message: 'Checking connection…' },
       ninerouter: { service: 'ninerouter', state: 'checking', message: 'Checking connection…' }
     })
@@ -136,7 +134,6 @@ export function useConnections() {
       )
     } else {
       setStatuses({
-        postgres: { service: 'postgres', state: 'error', message: 'Connection check failed.' },
         qdrant: { service: 'qdrant', state: 'error', message: 'Connection check failed.' },
         ninerouter: { service: 'ninerouter', state: 'error', message: 'Connection check failed.' }
       })

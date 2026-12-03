@@ -53,7 +53,13 @@ export class ConnectionSettingsStore {
     if (!isConnectionSettings(value)) {
       throw new Error('Saved connection settings have an invalid format.')
     }
-    return value
+
+    const supportedNames = new Set<string>(connectionSettingNames)
+    const settings = { ...emptyConnectionSettings }
+    for (const name of connectionSettingNames) settings[name] = value[name]
+    const hasUnsupportedSettings = Object.keys(value).some((name) => !supportedNames.has(name))
+    if (hasUnsupportedSettings) await this.save(settings)
+    return settings
   }
 
   async save(settings: ConnectionSettings): Promise<void> {

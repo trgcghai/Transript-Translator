@@ -109,7 +109,7 @@ function validateConnectionSettings(value: unknown): asserts value is Connection
 }
 
 function isConnectionService(value: unknown): value is ConnectionService {
-  return value === 'postgres' || value === 'qdrant' || value === 'ninerouter'
+  return value === 'qdrant' || value === 'ninerouter'
 }
 
 function requireConnectionSettingsStore(): ConnectionSettingsStore {
@@ -118,16 +118,14 @@ function requireConnectionSettingsStore(): ConnectionSettingsStore {
   return connectionSettingsStore
 }
 
-async function applyConnectionSettings(settings: ConnectionSettings): Promise<void> {
+function applyConnectionSettings(settings: ConnectionSettings): void {
   const nextConfig = normalizeConnectionSettings(settings)
   const nextManager = new ConnectionManager(nextConfig)
-  const previousManager = connectionManager
   connectionSettings = settings
   serviceConfig = nextConfig.config
   connectionManager = nextManager
   knowledgeStore = undefined
   knowledgeIngestionManager = undefined
-  await previousManager?.close()
 }
 
 function requireKnowledgeCoordinator(): KnowledgeLibraryCoordinator {
@@ -777,9 +775,7 @@ app.on('before-quit', (event) => {
     batchVideoManager?.stopAll(),
     videoJobManager?.cancelAll(),
     knowledgeIngestionManager?.cancelAll()
-  ])
-    .then(() => connectionManager?.close())
-    .finally(() => app.quit())
+  ]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

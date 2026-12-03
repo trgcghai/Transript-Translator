@@ -1,5 +1,4 @@
 import { QdrantClient } from '@qdrant/js-client-rest'
-import { Pool } from 'pg'
 import type {
   ConnectionSettings,
   ConnectionService,
@@ -8,20 +7,14 @@ import type {
 import { normalizeConnectionSettings } from './config'
 import type { ServiceConfigResult } from './config'
 
-const services: ConnectionService[] = ['postgres', 'qdrant', 'ninerouter']
+const services: ConnectionService[] = ['qdrant', 'ninerouter']
 const timeoutMs = 8000
-
-interface CheckPool {
-  query(statement: string): Promise<unknown>
-  end(): Promise<void>
-}
 
 interface CheckQdrantClient {
   getCollections(): Promise<unknown>
 }
 
 export interface ConnectionCheckDependencies {
-  createPostgresPool(connectionString: string): CheckPool
   createQdrantClient(url: string, apiKey?: string): CheckQdrantClient
   fetch: typeof fetch
 }
@@ -38,18 +31,11 @@ function createQdrantClient(url: string, apiKey?: string): QdrantClient {
 }
 
 const defaultCheckDependencies: ConnectionCheckDependencies = {
-  createPostgresPool: (connectionString) =>
-    new Pool({
-      connectionString,
-      connectionTimeoutMillis: timeoutMs,
-      query_timeout: timeoutMs
-    }),
   createQdrantClient,
   fetch: (input, init) => fetch(input, init)
 }
 
 export class ConnectionManager {
-  private readonly postgresPool: Pool | undefined
   private readonly qdrantClient: QdrantClient | undefined
 
   constructor(
@@ -57,13 +43,6 @@ export class ConnectionManager {
     private readonly checkDependencies: ConnectionCheckDependencies = defaultCheckDependencies
   ) {
     const { config, issues } = result
-    if (!issues.postgres && config.databaseUrl) {
-      this.postgresPool = new Pool({
-        connectionString: config.databaseUrl,
-        connectionTimeoutMillis: timeoutMs,
-        query_timeout: timeoutMs
-      })
-    }
     if (!issues.qdrant && config.qdrantUrl) {
       this.qdrantClient = createQdrantClient(config.qdrantUrl, config.qdrantApiKey)
     }
@@ -71,10 +50,6 @@ export class ConnectionManager {
 
   async checkAll(settings: ConnectionSettings): Promise<ConnectionStatus[]> {
     return Promise.all(services.map((service) => this.check(service, settings)))
-  }
-
-  async close(): Promise<void> {
-    await this.postgresPool?.end()
   }
 
   getQdrantClient(): QdrantClient | undefined {
@@ -93,14 +68,7 @@ export class ConnectionManager {
     }
 
     try {
-      if (service === 'postgres') {
-        const pool = this.checkDependencies.createPostgresPool(config.databaseUrl!)
-        try {
-          await pool.query('SELECT 1')
-        } finally {
-          await pool.end()
-        }
-      } else if (service === 'qdrant') {
+      if (service === 'qdrant') {
         const client = this.checkDependencies.createQdrantClient(
           config.qdrantUrl!,
           config.qdrantApiKey

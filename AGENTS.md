@@ -30,7 +30,7 @@ Git history is too small to establish a commit convention. Use a concise imperat
 
 ## Security & Configuration
 
-Copy `.env.example` to `.env` for local service configuration. Never commit `.env`, credentials, or real connection strings. Keep PostgreSQL, Qdrant, and 9router calls in the main process and return only sanitized status to the renderer. Packaged builds read `.env` beside the application executable.
+Copy `.env.example` to `.env` for local service configuration. Never commit `.env`, credentials, or real connection strings. Keep Qdrant and 9router calls in the main process and return only sanitized status to the renderer. Packaged builds read `.env` beside the application executable.
 
 ## Working Rulé
 

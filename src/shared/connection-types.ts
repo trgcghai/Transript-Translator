@@ -1,5 +1,4 @@
 export interface ConnectionSettings {
-  databaseUrl: string
   qdrantUrl: string
   qdrantApiKey: string
   qdrantCollection: string
@@ -12,7 +11,6 @@ export interface ConnectionSettings {
 }
 
 export const connectionSettingNames: (keyof ConnectionSettings)[] = [
-  'databaseUrl',
   'qdrantUrl',
   'qdrantApiKey',
   'qdrantCollection',
@@ -25,7 +23,6 @@ export const connectionSettingNames: (keyof ConnectionSettings)[] = [
 ]
 
 export const emptyConnectionSettings: ConnectionSettings = {
-  databaseUrl: '',
   qdrantUrl: '',
   qdrantApiKey: '',
   qdrantCollection: '',
@@ -37,7 +34,7 @@ export const emptyConnectionSettings: ConnectionSettings = {
   ninerouterModelsPath: ''
 }
 
-export type ConnectionService = 'postgres' | 'qdrant' | 'ninerouter'
+export type ConnectionService = 'qdrant' | 'ninerouter'
 
 export type ConnectionState = 'not-checked' | 'checking' | 'connected' | 'not-configured' | 'error'
 

@@ -1,11 +1,10 @@
-import { mkdtemp, readFile, rm } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ConnectionSettingsStore } from '../connection-settings-store'
 
 const settings = {
-  databaseUrl: 'postgresql://user:password@localhost:5432/transcript_translator',
   qdrantUrl: 'http://localhost:6333',
   qdrantApiKey: 'qdrant-secret',
   qdrantCollection: 'transcript_translator_knowledge_v1',
@@ -18,7 +17,6 @@ const settings = {
 }
 
 const emptySettings = {
-  databaseUrl: '',
   qdrantUrl: '',
   qdrantApiKey: '',
   qdrantCollection: '',
@@ -68,6 +66,28 @@ describe('ConnectionSettingsStore', () => {
     const { store } = await createStore()
 
     await expect(store.load()).resolves.toEqual(emptySettings)
+  })
+
+  it('discards legacy PostgreSQL settings and persists the migrated settings', async () => {
+    const { directory, store } = await createStore()
+    const legacy = {
+      ...settings,
+      databaseUrl: 'postgresql://user:password@localhost:5432/transcript_translator'
+    }
+    const encryptedLegacy = Buffer.from(Buffer.from(JSON.stringify(legacy)).toString('base64'))
+    await writeFile(join(directory, 'connections.enc'), encryptedLegacy)
+
+    const loaded = await store.load()
+
+    expect(loaded).not.toHaveProperty('databaseUrl')
+    const persisted = await readFile(join(directory, 'connections.enc'))
+    const decoded = Buffer.from(persisted.toString(), 'base64').toString()
+    expect(decoded).not.toContain('databaseUrl')
+    expect(decoded).not.toContain('postgresql://')
+    expect(JSON.parse(decoded)).toMatchObject({
+      qdrantUrl: settings.qdrantUrl,
+      ninerouterApiKey: settings.ninerouterApiKey
+    })
   })
 
   it('refuses to save when safeStorage is unavailable', async () => {
