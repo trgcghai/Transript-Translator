@@ -153,8 +153,8 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
                     <h3 className="wrap-break-word font-medium">{entry.displayName}</h3>
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon"
+                      variant="destructive"
+                      size="icon-sm"
                       aria-label={`Remove ${entry.displayName} from batch`}
                       onClick={() => removeBatchEntry(entry.entryId)}
                       disabled={batchBusy || batchQueueActive}

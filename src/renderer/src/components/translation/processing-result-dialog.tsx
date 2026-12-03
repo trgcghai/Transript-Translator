@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CircleAlert, CircleCheck, CircleX, FolderOpen, Info } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Info } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -109,7 +109,7 @@ export function ProcessingResultDialog({
             </p>
           )}
           {failures.length > 0 && (
-            <div className="max-h-56 overflow-y-auto rounded-lg bg-muted/30 p-3" role="alert">
+            <div className="max-h-56 overflow-y-auto rounded-lg" role="alert">
               <div className="mb-2 flex items-center justify-between gap-3">
                 <h3 className="text-sm font-semibold">Error log</h3>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -142,15 +142,14 @@ export function ProcessingResultDialog({
             </p>
           )}
         </div>
-        <AlertDialogFooter className="gap-2 sm:flex-row-reverse">
+        <AlertDialogFooter className="gap-2">
           {onOpenOutputFolder && (
             <Button
               type="button"
-              className="min-w-44 justify-center pl-2 pr-3"
+              className="min-w-44 justify-center"
               onClick={() => void openFolder()}
               disabled={openingFolder}
             >
-              <FolderOpen aria-hidden="true" />
               {openingFolder ? 'Opening…' : 'Open output folder'}
             </Button>
           )}

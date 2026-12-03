@@ -24,11 +24,26 @@ export function MediaToolsCard({
   onCheck: () => void
   onDownload: () => void
 }): React.JSX.Element {
+  const variant = {
+    missing: 'destructive',
+    error: 'destructive'
+  }
+
+  const classes = {
+    available: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
+    checking: 'bg-primary text-black dark:bg-primary-900 dark:text-primary-300'
+  }
+
   return (
     <Card className="min-w-0" aria-labelledby="media-heading">
-      <CardHeader>
-        <CardTitle id="media-heading">FFmpeg and FFprobe</CardTitle>
-        <CardDescription className="wrap-break-word">{mediaMessage}</CardDescription>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <div>
+          <CardTitle id="media-heading">FFmpeg and FFprobe</CardTitle>
+          <CardDescription className="wrap-break-word">{mediaMessage}</CardDescription>
+        </div>
+        <Badge className={classes[mediaState]} variant={variant[mediaState]}>
+          {mediaBadgeLabel}
+        </Badge>
       </CardHeader>
       <CardContent className="grid min-w-0 gap-3">
         {mediaActionError && (
@@ -37,17 +52,6 @@ export function MediaToolsCard({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={
-              mediaState === 'available'
-                ? 'secondary'
-                : mediaState === 'error' || mediaState === 'missing'
-                  ? 'destructive'
-                  : 'outline'
-            }
-          >
-            {mediaBadgeLabel}
-          </Badge>
           <Button
             type="button"
             size="sm"
