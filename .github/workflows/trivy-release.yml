@@ -1,11 +1,10 @@
 name: Trivy Release
 
 on:
-  workflow_dispatch:
-  pull_request:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,15 +15,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        uses: actions/setup-node@v5
         with:
           node-version: 24
 
       - name: Scan for vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -37,7 +36,7 @@ jobs:
   package:
     name: Package Windows x64 release
     needs: trivy
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     permissions:
       contents: read
@@ -46,7 +45,16 @@ jobs:
       tag: ${{ steps.release_version.outputs.tag }}
       should_release: ${{ steps.release_version.outputs.should_release }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 11.9.0
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
 
       - name: Determine release version
         id: release_version
@@ -55,41 +63,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = node -p "require('./package.json').version"
+          $baseVersion = node -p "require('./package.json').version"
           if ($LASTEXITCODE -ne 0) { throw 'Unable to read package.json version.' }
-          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
-            throw "Invalid semantic version: $version"
+          if ($baseVersion -ne '0.0.1') {
+            throw "Expected base package version 0.0.1, received $baseVersion."
           }
 
-          $tag = "v$version"
           $releasesJson = gh release list --repo $env:GITHUB_REPOSITORY --limit 1000 --json tagName
           if ($LASTEXITCODE -ne 0) { throw 'Unable to query existing GitHub Releases.' }
           $publishedTags = @($releasesJson | ConvertFrom-Json | ForEach-Object { $_.tagName })
 
-          $remoteTag = git ls-remote --tags origin "refs/tags/$tag"
-          if ($LASTEXITCODE -ne 0) { throw "Unable to check remote tag $tag." }
-          if ($publishedTags -contains $tag) {
-            $shouldRelease = 'false'
-          } elseif ($remoteTag) {
-            throw "Tag $tag exists without a GitHub Release; resolve it manually."
+          if ($publishedTags -contains "v$baseVersion") {
+            $version = "$baseVersion-build$env:GITHUB_RUN_NUMBER"
           } else {
-            $shouldRelease = 'true'
+            $version = $baseVersion
           }
+          $tag = "v$version"
+          $shouldRelease = if ($publishedTags -contains $tag) { 'false' } else { 'true' }
 
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "should_release=$shouldRelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
-        if: steps.release_version.outputs.should_release == 'true'
-        with:
-          version: 11.9.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        if: steps.release_version.outputs.should_release == 'true'
-        with:
-          node-version: 24
-          cache: pnpm
 
       - name: Install dependencies
         if: steps.release_version.outputs.should_release == 'true'
@@ -103,11 +97,18 @@ jobs:
         if: steps.release_version.outputs.should_release == 'true'
         run: pnpm lint
 
+      - name: Set package version for this build
+        if: steps.release_version.outputs.should_release == 'true'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.release_version.outputs.version }}
+        run: npm version "$env:RELEASE_VERSION" --no-git-tag-version --allow-same-version
+
       - name: Build Windows packages
         if: steps.release_version.outputs.should_release == 'true'
         run: pnpm dist:win
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@v5
         if: steps.release_version.outputs.should_release == 'true'
         with:
           name: windows-x64-release
@@ -125,7 +126,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@v5
         with:
           name: windows-x64-release
           path: release
