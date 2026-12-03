@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { FolderOpen, X } from 'lucide-react'
+import { cn } from 'cn'
 import {
   Card,
   CardContent,
@@ -23,6 +25,7 @@ import { ProcessingResultDialog } from '@renderer/components/translation/process
 import type { BatchVideoWorkflowModel } from '@renderer/hooks/use-batch-video-workflow'
 
 export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): React.JSX.Element {
+  const [dropActive, setDropActive] = useState(false)
   const {
     batch,
     batchOutput,
@@ -36,6 +39,7 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
     batchResult,
     sourceLanguageOptions,
     chooseVideoFolder,
+    inspectDroppedVideoFolder,
     chooseBatchOutput,
     reviewBatch,
     startVideoBatch,
@@ -49,6 +53,13 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
   } = model
   const visibleEntries =
     batch?.entries.filter((entry) => !excludedEntryIds.includes(entry.entryId)) ?? []
+
+  function handleFolderDrop(event: React.DragEvent<HTMLDivElement>): void {
+    event.preventDefault()
+    setDropActive(false)
+    if (batchBusy || batchQueueActive) return
+    void inspectDroppedVideoFolder(Array.from(event.dataTransfer.files))
+  }
 
   return (
     <section
@@ -68,14 +79,26 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
         )}
       </div>
       {!batch && (
-        <Empty className="rounded-lg border border-dashed">
+        <Empty
+          data-testid="batch-video-folder-drop-target"
+          className={cn(
+            'rounded-lg border border-dashed transition-colors',
+            dropActive && 'border-primary bg-accent'
+          )}
+          onDragOver={(event) => {
+            event.preventDefault()
+            if (!batchBusy && !batchQueueActive) setDropActive(true)
+          }}
+          onDragLeave={() => setDropActive(false)}
+          onDrop={handleFolderDrop}
+        >
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <FolderOpen aria-hidden="true" />
             </EmptyMedia>
             <EmptyTitle>No folder selected</EmptyTitle>
             <EmptyDescription>
-              Select a folder to review its videos and set up a sequential batch.
+              Drop one folder or choose a folder to review its videos and set up a sequential batch.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/video-types'
 import { getErrorMessage } from '@renderer/lib/errors'
 import { createDefaultBatchSelection } from '@renderer/lib/video-workflow-defaults'
+import { getSingleDroppedFolder } from '@renderer/lib/video-workflow-drop'
 import { summarizeBatchResult } from '@renderer/lib/video-workflow-results'
 import type { BatchVideoResultSummary } from '@renderer/lib/video-workflow-results'
 
@@ -51,30 +52,48 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     []
   )
 
+  function applyBatchInspection(selected: BatchInspection): void {
+    if (!selected.defaultOutput) throw new Error('Default batch output was not registered.')
+    batchEventsRef.current = []
+    batchDisplayNamesRef.current = new Map(
+      selected.entries.map((entry) => [entry.entryId, entry.displayName])
+    )
+    setBatch(selected)
+    setBatchOutput(selected.defaultOutput)
+    setBatchReadiness(null)
+    setBatchResult(null)
+    setExcludedEntryIds([])
+    setBatchQueueActive(false)
+    setBatchQueueEvents([])
+    setOverwriteApproved([])
+    setBatchSelections(
+      selected.entries.flatMap((entry) => {
+        const selection = createDefaultBatchSelection(entry)
+        return selection ? [selection] : []
+      })
+    )
+  }
+
   async function chooseVideoFolder(): Promise<void> {
     onWorkflowError('')
     try {
       const selected = await window.api.chooseVideoFolder()
       if (!selected) return
-      if (!selected.defaultOutput) throw new Error('Default batch output was not registered.')
-      batchEventsRef.current = []
-      batchDisplayNamesRef.current = new Map(
-        selected.entries.map((entry) => [entry.entryId, entry.displayName])
-      )
-      setBatch(selected)
-      setBatchOutput(selected.defaultOutput)
-      setBatchReadiness(null)
-      setBatchResult(null)
-      setExcludedEntryIds([])
-      setBatchQueueActive(false)
-      setBatchQueueEvents([])
-      setOverwriteApproved([])
-      setBatchSelections(
-        selected.entries.flatMap((entry) => {
-          const selection = createDefaultBatchSelection(entry)
-          return selection ? [selection] : []
-        })
-      )
+      applyBatchInspection(selected)
+    } catch (error) {
+      onWorkflowError(getErrorMessage(error, 'Could not inspect this folder.'))
+    }
+  }
+
+  async function inspectDroppedVideoFolder(files: File[]): Promise<void> {
+    onWorkflowError('')
+    const file = getSingleDroppedFolder(files)
+    if (!file) {
+      onWorkflowError('Drop one folder at a time.')
+      return
+    }
+    try {
+      applyBatchInspection(await window.api.inspectDroppedVideoFolder(file))
     } catch (error) {
       onWorkflowError(getErrorMessage(error, 'Could not inspect this folder.'))
     }
@@ -196,6 +215,7 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
     batchResult,
     sourceLanguageOptions,
     chooseVideoFolder,
+    inspectDroppedVideoFolder,
     chooseBatchOutput,
     reviewBatch,
     startVideoBatch,
