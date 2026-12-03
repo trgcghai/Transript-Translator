@@ -36,7 +36,7 @@ Mở tab **Connections** để nhập cài đặt Qdrant và 9router. Thay đổ
 
 ## Quy trình xử lý nhiều video trong một thư mục
 
-1. Chọn thư mục. Ứng dụng chỉ quét các file video ở ngay thư mục đó, không đi vào thư mục con, rồi sắp xếp theo tên file và kiểm tra từng video bằng FFprobe. File không đọc được vẫn xuất hiện trong phần đánh giá cùng lý do.
+1. Chọn thư mục hoặc thả một thư mục vào vùng trống của batch. Ứng dụng chỉ quét các file video ở ngay thư mục đó, không đi vào thư mục con, rồi sắp xếp theo tên file và kiểm tra từng video bằng FFprobe. File không đọc được vẫn xuất hiện trong phần đánh giá cùng lý do.
 2. Chọn track nguồn, ngôn ngữ đích (mặc định là tiếng Việt) và xác nhận disclosure riêng cho từng video. Video có phụ đề văn bản được hỗ trợ sẽ dùng phụ đề; các video còn lại có thể dùng track âm thanh nếu có.
 3. Chọn một thư mục đầu ra dùng chung. Tên đầu ra được tạo từ tên video và ngôn ngữ đích, theo dạng `ten-video.vietnamese.mkv`.
 4. Xem danh sách sẵn sàng trước khi chạy. Dùng **Remove** để loại video không muốn xử lý. Video thiếu cấu hình hoặc không thể xử lý sẽ bị bỏ qua. Tên đầu ra trùng nhau hoặc ghi đè file nguồn được đánh dấu không hợp lệ. Nếu đầu ra đã tồn tại, phải xác nhận thay thế riêng cho file đó. Chỉ có thể tiếp tục khi còn ít nhất một video sẵn sàng.
