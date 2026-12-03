@@ -1,4 +1,4 @@
-name: Trivy Pull Request Scan
+name: Trivy Security Scan
 
 on:
   pull_request:

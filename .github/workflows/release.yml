@@ -1,4 +1,4 @@
-name: Trivy Release
+name: Release Application
 
 on:
   push:
