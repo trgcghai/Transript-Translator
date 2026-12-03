@@ -166,6 +166,21 @@ export function useSingleVideoWorkflow() {
     setTerminalResult(null)
   }
 
+  function stopSetup(): void {
+    setVideo(null)
+    setSelectedStream(null)
+    setSelectedAudioStream(null)
+    setSourceLanguage('en')
+    setTargetLanguage(defaultTargetLanguage)
+    setOutput(null)
+    setJob(null)
+    setJobId(null)
+    setWorkflowError('')
+    setBusy(false)
+    jobIdRef.current = null
+    lastEvents.current.clear()
+  }
+
   return {
     video,
     selectedStream,
@@ -190,6 +205,7 @@ export function useSingleVideoWorkflow() {
     changeTargetLanguage,
     cancelTranslation,
     openOutputFolder,
+    stopSetup,
     clearTerminalResult
   }
 }

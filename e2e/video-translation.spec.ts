@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -465,6 +465,82 @@ test('uses source-folder result directory for default batch output', async () =>
       } finally {
         await rm(root, { recursive: true, force: true })
       }
+    }
+  }
+})
+
+test('removing batch entries resets setup only after the final entry', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-batch-remove-'))
+  const sourceFolder = join(root, 'source')
+  let app: ElectronApplication | undefined
+  try {
+    const fixture = await createSubtitleVideoFixture(sourceFolder)
+    await copyFile(fixture.inputPath, join(sourceFolder, 'second.mkv'))
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: sourceFolder,
+      outputPath: fixture.outputPath
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.getByRole('tab', { name: 'Folder batch' }).click()
+    await page.getByRole('button', { name: 'Choose video folder' }).click()
+    await expect(page.getByText('2 supported videos found')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Review readiness' }).click()
+    await expect(page.getByText('Readiness review', { exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Remove input.mkv from batch' }).click()
+    await expect(page.getByText('1 supported video found')).toBeVisible()
+    await expect(page.getByText('second.mkv')).toBeVisible()
+    await expect(page.getByText('Readiness review', { exact: true })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Remove second.mkv from batch' }).click()
+    await expect(page.getByText('No folder selected')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Choose video folder' })).toBeVisible()
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+})
+
+test('stops single-video setup and restores its default selections', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'transcript-e2e-single-stop-'))
+  let app: ElectronApplication | undefined
+  try {
+    const fixture = await createAudioVideoFixture(root)
+    app = await launchTestApp({
+      userDataPath: join(root, 'user-data'),
+      inputPath: fixture.inputPath,
+      outputPath: fixture.outputPath
+    })
+    const page = await app.firstWindow()
+    await page.getByRole('tab', { name: 'Translate', exact: true }).click()
+    await page.getByRole('button', { name: 'Choose video' }).click()
+    await expect(page.getByLabel('Audio track for transcription')).toBeVisible()
+
+    await page.getByLabel('Spoken source language').click()
+    await page.getByRole('option', { name: 'Japanese' }).click()
+    await page.getByRole('combobox', { name: 'Target language' }).click()
+    await page.getByRole('option', { name: 'English' }).click()
+    await page.getByRole('button', { name: 'Choose output file (optional)' }).click()
+    await expect(page.getByRole('button', { name: 'audio-output.mkv' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Stop setup' }).click()
+    await expect(page.getByText('No video selected')).toBeVisible()
+    await page.getByRole('button', { name: 'Choose video' }).click()
+
+    await expect(page.getByLabel('Spoken source language')).toHaveText('English')
+    await expect(page.getByRole('combobox', { name: 'Target language' })).toHaveText('Vietnamese')
+    await expect(page.getByRole('button', { name: 'Choose output file (optional)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Stop setup' })).toBeEnabled()
+  } finally {
+    try {
+      await app?.close()
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   }
 })

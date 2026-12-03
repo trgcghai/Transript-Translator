@@ -179,6 +179,14 @@ export function useBatchVideoWorkflow(onWorkflowError: (message: string) => void
   }
 
   function removeBatchEntry(entryId: string): void {
+    const remainingEntries =
+      batch?.entries.filter(
+        (entry) => entry.entryId !== entryId && !excludedEntryIds.includes(entry.entryId)
+      ) ?? []
+    if (remainingEntries.length === 0) {
+      stopSetup()
+      return
+    }
     setExcludedEntryIds((current) => (current.includes(entryId) ? current : [...current, entryId]))
     setBatchSelections((current) => current.filter((selection) => selection.entryId !== entryId))
     setOverwriteApproved((current) => current.filter((id) => id !== entryId))

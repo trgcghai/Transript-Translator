@@ -49,7 +49,8 @@ export function SingleVideoPanel({
     cancelTranslation,
     openOutputFolder,
     terminalResult,
-    clearTerminalResult
+    clearTerminalResult,
+    stopSetup
   } = model
   const [dropActive, setDropActive] = useState(false)
 
@@ -70,16 +71,26 @@ export function SingleVideoPanel({
       className="mx-auto grid w-full min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
       aria-labelledby="video-heading"
     >
-      <div className="flex items-center justify-end">
+      <div className="flex items-center justify-end gap-2">
         {video && (
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => void selectVideo()}
-            disabled={busy || batchQueueActive}
-          >
-            Choose another video
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => void selectVideo()}
+              disabled={busy || batchQueueActive}
+            >
+              Choose another video
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={stopSetup}
+              disabled={busy || batchQueueActive}
+            >
+              Stop setup
+            </Button>
+          </>
         )}
       </div>
       {!video && (
