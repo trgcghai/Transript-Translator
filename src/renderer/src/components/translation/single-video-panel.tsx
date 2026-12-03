@@ -84,7 +84,7 @@ export function SingleVideoPanel({
             </Button>
             <Button
               type="button"
-              variant="outline"
+              variant="destructive"
               onClick={stopSetup}
               disabled={busy || batchQueueActive}
             >
@@ -256,7 +256,7 @@ export function SingleVideoPanel({
                       batchQueueActive
                     }
                   >
-                    Transcribe and translate
+                    Start
                   </Button>
                   {busy && jobId && (
                     <Button

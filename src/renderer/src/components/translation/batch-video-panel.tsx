@@ -66,16 +66,26 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
       className="grid min-w-0 content-start gap-5 rounded-xl border bg-card p-4 shadow-sm sm:p-6"
       aria-labelledby="batch-heading"
     >
-      <div className="flex items-center justify-end">
+      <div className="flex items-center justify-end gap-2">
         {batch && (
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => void chooseVideoFolder()}
-            disabled={batchBusy}
-          >
-            Choose another folder
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="default"
+              onClick={() => void chooseVideoFolder()}
+              disabled={batchBusy}
+            >
+              Choose another folder
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={stopSetup}
+              disabled={batchBusy || batchQueueActive}
+            >
+              Stop setup
+            </Button>
+          </>
         )}
       </div>
       {!batch && (
@@ -235,14 +245,6 @@ export function BatchVideoPanel({ model }: { model: BatchVideoWorkflowModel }): 
               disabled={!batchOutput || batchBusy || visibleEntries.length === 0}
             >
               {batchBusy ? 'Reviewing…' : 'Review readiness'}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={stopSetup}
-              disabled={batchBusy || batchQueueActive}
-            >
-              Stop setup
             </Button>
           </div>
           {batchReadiness && (
