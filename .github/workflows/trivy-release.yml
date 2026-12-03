@@ -7,7 +7,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: [read, write]
 
 jobs:
   trivy:
